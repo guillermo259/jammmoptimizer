@@ -271,13 +271,28 @@ pub fn metadata(path: &Path) -> Result<Metadata> {
     }
 }
 
-pub fn encode(src: &Path, dest: &Path, width: u32, format: Format, q: u8) -> Result<(u32, u32)> {
+pub fn encode(
+    src: &Path,
+    dest: &Path,
+    width: u32,
+    format: Format,
+    q: u8,
+    preset: crate::Preset,
+) -> Result<(u32, u32)> {
     let a = api()?;
     let name = filename(src)?;
-    let settings = match format {
-        Format::Webp | Format::Avif => format!("Q={q},effort=6"),
-        Format::Png => "compression=9".to_owned(),
-        Format::Jpeg => format!(
+    use crate::Preset::*;
+    let settings = match (format, preset) {
+        (Format::Webp, Fast) => format!("Q={q},effort=3"),
+        (Format::Webp, Balanced) | (Format::Avif, Fast) => format!("Q={q},effort=4"),
+        (Format::Avif, Balanced) => format!("Q={q},effort=5"),
+        (Format::Png, Fast) => "compression=3".into(),
+        (Format::Png, Balanced) => "compression=6".into(),
+        (Format::Jpeg, Fast) => format!("Q={q}"),
+        (Format::Jpeg, Balanced) => format!("Q={q},optimize-coding,interlace"),
+        (Format::Webp | Format::Avif, Maximum) => format!("Q={q},effort=6"),
+        (Format::Png, Maximum) => "compression=9".to_owned(),
+        (Format::Jpeg, Maximum) => format!(
             "Q={q},optimize-coding,interlace,optimize-scans,trellis-quant,overshoot-deringing,quant-table=3"
         ),
     };

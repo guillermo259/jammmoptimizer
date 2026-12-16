@@ -443,12 +443,21 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
                     relative_path: path.clone(),
                     error: format!("{e:#}"),
                 })?;
-                let optimized_bytes = measurements.iter().map(|v| v.optimized_bytes).sum();
+                let kept = measurements.iter().filter(|v| !v.omitted).count();
+                let optimized_bytes = if kept == 0 {
+                    original_bytes
+                } else {
+                    measurements
+                        .iter()
+                        .filter(|v| !v.omitted)
+                        .map(|v| v.optimized_bytes)
+                        .sum()
+                };
                 Ok(SampledImage {
                     relative_path: path.clone(),
                     original_bytes,
                     optimized_bytes,
-                    variants: measurements.len(),
+                    variants: kept,
                     measurements,
                     reduction_percent: reduction(original_bytes, optimized_bytes),
                 })

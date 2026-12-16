@@ -80,6 +80,16 @@ struct Settings {
     memory_limit: Option<u64>,
     #[arg(long)]
     deduplicate: bool,
+    #[arg(long, default_value = "maximum")]
+    preset: jammmoptimizer_core::Preset,
+    #[arg(long,value_parser=parse_bytes)]
+    target_size: Option<u64>,
+    #[arg(long)]
+    min_quality: Option<u8>,
+    #[arg(long)]
+    skip_larger: bool,
+    #[arg(long)]
+    min_saving: Option<f64>,
     /// Omitir la copia de originales
     #[arg(long)]
     no_keep_originals: bool,
@@ -161,6 +171,11 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
         auto_concurrency: cli.concurrency == "auto",
         memory_limit: cli.memory_limit,
         deduplicate: cli.deduplicate,
+        preset: cli.preset,
+        target_size: cli.target_size,
+        min_quality: cli.min_quality,
+        skip_larger: cli.skip_larger,
+        min_saving: cli.min_saving,
         keep_originals: !cli.no_keep_originals,
         overwrite: cli.overwrite,
         include_generated: cli.include_generated,

@@ -50,6 +50,30 @@ impl FromStr for Format {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Preset {
+    Fast,
+    Balanced,
+    #[default]
+    Maximum,
+}
+
+impl FromStr for Preset {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, String> {
+        match value {
+            "fast" => Ok(Self::Fast),
+            "balanced" => Ok(Self::Balanced),
+            "maximum" => Ok(Self::Maximum),
+            _ => Err(msg!(
+                "Elige fast, balanced o maximum",
+                "Choose fast, balanced or maximum"
+            )),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Options {
@@ -67,6 +91,11 @@ pub struct Options {
     pub deduplicate: bool,
     pub memory_limit: Option<u64>,
     pub auto_concurrency: bool,
+    pub preset: Preset,
+    pub target_size: Option<u64>,
+    pub min_quality: Option<u8>,
+    pub skip_larger: bool,
+    pub min_saving: Option<f64>,
 }
 
 impl Default for Options {
@@ -86,6 +115,11 @@ impl Default for Options {
             deduplicate: false,
             memory_limit: None,
             auto_concurrency: false,
+            preset: Preset::default(),
+            target_size: None,
+            min_quality: None,
+            skip_larger: false,
+            min_saving: None,
         }
     }
 }
@@ -161,6 +195,29 @@ impl Options {
             msg!(
                 "El presupuesto debe ser positivo",
                 "Memory budget must be positive"
+            )
+        );
+        ensure!(
+            self.target_size != Some(0)
+                && !(self.format == Format::Png && self.target_size.is_some()),
+            msg!(
+                "El peso objetivo debe ser positivo y requiere WebP, JPEG o AVIF",
+                "Target size must be positive and requires WebP, JPEG or AVIF"
+            )
+        );
+        ensure!(
+            self.min_quality
+                .is_none_or(|q| self.target_size.is_some() && (1..=self.quality).contains(&q)),
+            msg!(
+                "La calidad mínima requiere un peso objetivo y debe estar entre 1 y la calidad elegida",
+                "Minimum quality requires a target size and must be between 1 and the chosen quality"
+            )
+        );
+        ensure!(
+            self.min_saving.is_none_or(|n| (0.0..=100.0).contains(&n)),
+            msg!(
+                "Ahorro mínimo fuera del rango 0–100",
+                "Minimum saving outside 0–100"
             )
         );
         let mut sizes = Vec::new();

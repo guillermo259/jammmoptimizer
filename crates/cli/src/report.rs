@@ -150,7 +150,7 @@ fn change(p: Option<f64>) -> String {
     }
 }
 
-pub fn progress(event: Progress<'_>, mode: Mode, format: Format, quality: u8) {
+pub fn progress(event: Progress<'_>, mode: Mode, format: Format, _quality: u8) {
     let log = |msg: String| {
         if mode == Mode::Text {
             println!("{msg}")
@@ -169,15 +169,28 @@ pub fn progress(event: Progress<'_>, mode: Mode, format: Format, quality: u8) {
             match &result.outcome {
                 Outcome::Failure { error } => eprintln!("❌ {label} → {error}"),
                 Outcome::Success(ok) => {
-                    let codec = if format == Format::Png {
-                        tr("PNG sin pérdida", "PNG lossless").into()
-                    } else {
-                        {
-                            let name = format.name().to_uppercase();
-                            msg!("{name} calidad {quality}", "{name} quality {quality}")
-                        }
-                    };
                     for v in &ok.variants {
+                        let codec = if let Some(q) = v.quality {
+                            let name = format.name().to_uppercase();
+                            msg!("{name} calidad {q}", "{name} quality {q}")
+                        } else {
+                            tr("PNG sin pérdida", "PNG lossless").into()
+                        };
+                        if v.target_met == Some(false) {
+                            eprintln!(
+                                "{} · {}",
+                                v.path.display(),
+                                tr("No se alcanzó el peso objetivo", "Target size not reached")
+                            );
+                        }
+                        if v.omitted {
+                            log(msg!(
+                                "{label} → {} omitida por ahorro insuficiente",
+                                "{label} → {} skipped due to insufficient savings",
+                                v.path.display()
+                            ));
+                            continue;
+                        }
                         let note = if v.was_clamped_by_enlargement {
                             tr(" (sin ampliar)", " (not enlarged)")
                         } else {
@@ -219,8 +232,15 @@ pub fn progress(event: Progress<'_>, mode: Mode, format: Format, quality: u8) {
                 "Fuentes procesadas → todas las variantes | {} → {} | {}",
                 "Processed sources → all variants | {} → {} | {}",
                 bytes(s.original_bytes),
-                bytes(s.optimized_bytes),
+                bytes(s.delivery_bytes),
                 change(s.reduction_percent)
+            ));
+            log(msg!(
+                "Copias {} · escritos {} · variantes omitidas {}",
+                "Backups {} · written {} · omitted variants {}",
+                bytes(s.backup_bytes),
+                bytes(s.written_bytes),
+                s.omitted_variants
             ));
             if let Some(dir) = &s.originals_dir {
                 log(msg!("Originales en {}", "Originals in {}", dir.display()))
@@ -243,12 +263,11 @@ struct Json<'a> {
 
 pub fn write(r: &Report, mode: Mode) -> Result<()> {
     let opts = &r.options;
-    let quality = opts.effective_quality();
     match mode {
         Mode::Text => {}
         Mode::Json => {
             let mut options = serde_json::to_value(opts)?;
-            options["quality"] = serde_json::to_value(quality)?;
+            options["quality"] = serde_json::to_value(opts.effective_quality())?;
             options["sizes"] = serde_json::to_value((!r.sizes.is_empty()).then_some(&r.sizes))?;
             options["reportFormat"] = "json".into();
             serde_json::to_writer_pretty(
@@ -283,7 +302,7 @@ pub fn write(r: &Report, mode: Mode) -> Result<()> {
                         &path,
                         "",
                         opts.format.name(),
-                        quality,
+                        opts.effective_quality(),
                         item.original_bytes,
                         "",
                         "",
@@ -298,14 +317,20 @@ pub fn write(r: &Report, mode: Mode) -> Result<()> {
                                 &path,
                                 v.path.to_string_lossy(),
                                 opts.format.name(),
-                                quality,
+                                v.quality,
                                 item.original_bytes,
                                 v.optimized_bytes,
                                 v.reduction_percent,
                                 v.width,
                                 v.height,
                                 v.was_clamped_by_enlargement,
-                                "",
+                                if v.omitted {
+                                    "omitted"
+                                } else if v.target_met == Some(false) {
+                                    "target_unmet"
+                                } else {
+                                    ""
+                                },
                             ))?;
                         }
                     }

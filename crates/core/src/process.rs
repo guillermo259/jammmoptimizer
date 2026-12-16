@@ -98,6 +98,61 @@ fn stage(dest: &Path) -> Result<TempPath> {
 
 type Staged = Vec<(TempPath, PathBuf)>;
 
+struct Encoded {
+    file: TempPath,
+    width: u32,
+    height: u32,
+    bytes: u64,
+    quality: u8,
+}
+
+// Keep the best measured candidate. With q in 1..=100 there are at most
+// nine encodes: the ceiling, the floor and at most seven bisections.
+fn encode(
+    src: &Path,
+    dest: &Path,
+    width: u32,
+    opts: &Options,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<Encoded> {
+    let measure = |quality| {
+        crate::check_cancel(cancel)?;
+        let file = stage(dest)?;
+        let (width, height) = vips::encode(src, &file, width, opts.format, quality, opts.preset)?;
+        let bytes = fs::metadata(&file)?.len();
+        Ok::<_, anyhow::Error>(Encoded {
+            file,
+            width,
+            height,
+            bytes,
+            quality,
+        })
+    };
+    let top = measure(opts.quality)?;
+    let Some(limit) = opts.target_size else {
+        return Ok(top);
+    };
+    let floor = opts.min_quality.unwrap_or(1);
+    if top.bytes <= limit || floor == opts.quality {
+        return Ok(top);
+    }
+    let mut best = measure(floor)?;
+    if best.bytes > limit {
+        return Ok(if top.bytes < best.bytes { top } else { best });
+    }
+    let mut high = opts.quality;
+    while high > best.quality + 1 {
+        let q = (best.quality + high) / 2;
+        let attempt = measure(q)?;
+        if attempt.bytes <= limit {
+            best = attempt;
+        } else {
+            high = q;
+        }
+    }
+    Ok(best)
+}
+
 /// Share the encoding path between estimates and delivery. TempPath owns cleanup.
 pub fn render(
     plan: &Plan,
@@ -113,26 +168,40 @@ pub fn render(
     let mut widths = std::collections::HashMap::<u32, usize>::new();
     for target in &plan.targets {
         crate::check_cancel(cancel)?;
-        let tmp = if let Some(dir) = scratch {
-            stage(&dir.join(target.dest.file_name().unwrap()))?
-        } else {
-            stage(&target.dest)?
-        };
-        let (width, height, optimized_bytes) = if let Some(&index) =
-            widths.get(&target.planned_width)
-        {
+        let dest = scratch
+            .map(|dir| dir.join(target.dest.file_name().unwrap()))
+            .unwrap_or_else(|| target.dest.clone());
+        let Encoded {
+            file,
+            width,
+            height,
+            bytes: optimized_bytes,
+            quality,
+        } = if let Some(&index) = widths.get(&target.planned_width) {
             let v = &variants[index];
-            if scratch.is_none() {
-                fs::copy(&staged[index].0, &tmp)?;
+            let file = stage(&dest)?;
+            if scratch.is_none() && !v.omitted {
+                fs::copy(&staged[index].0, &file)?;
             }
-            (v.width, v.height, v.optimized_bytes)
+            Encoded {
+                file,
+                width: v.width,
+                height: v.height,
+                bytes: v.optimized_bytes,
+                quality: v.quality.unwrap_or(opts.quality),
+            }
         } else {
-            let (w, h) = vips::encode(&src, &tmp, target.planned_width, opts.format, opts.quality)?;
             widths.insert(target.planned_width, variants.len());
-            (w, h, fs::metadata(&tmp)?.len())
+            encode(&src, &dest, target.planned_width, opts, cancel)?
         };
-        staged.push((tmp, target.dest.clone()));
+        staged.push((file, target.dest.clone()));
         variants.push(Variant {
+            quality: opts.effective_quality().map(|_| quality),
+            target_met: opts.target_size.map(|n| optimized_bytes <= n),
+            omitted: (opts.skip_larger && optimized_bytes >= bytes)
+                || opts
+                    .min_saving
+                    .is_some_and(|min| reduction(bytes, optimized_bytes) < min),
             path: target.dest.clone(),
             suffix: target.suffix.clone(),
             target_width: target.width,
@@ -155,7 +224,11 @@ pub fn process(
 ) -> Result<Success> {
     let (mut staged, variants) = render(&plan, relative, bytes, opts, None, cancel)?;
     crate::check_cancel(cancel)?;
-    if let Some(original) = &plan.original {
+    let mut iter = variants.iter();
+    staged.retain(|_| !iter.next().unwrap().omitted);
+    let count = staged.len();
+    let original_dest = plan.original.filter(|_| count > 0);
+    if let Some(original) = &original_dest {
         let tmp = stage(original)?;
         fs::copy(opts.input.join(relative), &tmp)?;
         staged.push((tmp, original.clone()));
@@ -172,10 +245,14 @@ pub fn process(
         })?;
     }
     Ok(Success {
-        original_dest: plan.original,
+        original_dest,
         source_width: plan.width,
-        variants_created: variants.len(),
-        optimized_bytes: variants.iter().map(|v| v.optimized_bytes).sum(),
+        variants_created: count,
+        optimized_bytes: variants
+            .iter()
+            .filter(|v| !v.omitted)
+            .map(|v| v.optimized_bytes)
+            .sum(),
         was_clamped_by_enlargement: variants.iter().any(|v| v.was_clamped_by_enlargement),
         variants,
     })

@@ -6,6 +6,9 @@ use std::path::PathBuf;
 #[serde(rename_all = "camelCase")]
 pub struct Variant {
     pub path: PathBuf,
+    pub quality: Option<u8>,
+    pub target_met: Option<bool>,
+    pub omitted: bool,
     pub suffix: String,
     pub target_width: Option<u64>,
     pub width: u32,
@@ -50,6 +53,12 @@ pub struct Summary {
     pub processed: usize,
     pub failed: usize,
     pub failed_bytes: u64,
+    pub omitted_variants: usize,
+    pub retained_bytes: u64,
+    pub backup_bytes: u64,
+    pub delivery_bytes: u64,
+    pub written_bytes: u64,
+    pub unmet_targets: usize,
     pub variants_created: usize,
     pub original_bytes: u64,
     pub optimized_bytes: u64,
@@ -88,6 +97,18 @@ impl Summary {
             match &item.outcome {
                 Outcome::Success(ok) => {
                     s.processed += 1;
+                    s.omitted_variants += ok.variants.iter().filter(|v| v.omitted).count();
+                    s.unmet_targets += ok
+                        .variants
+                        .iter()
+                        .filter(|v| v.target_met == Some(false))
+                        .count();
+                    if ok.original_dest.is_some() {
+                        s.backup_bytes += bytes;
+                    }
+                    if ok.variants_created == 0 {
+                        s.retained_bytes += bytes;
+                    }
                     s.original_bytes += bytes;
                     s.optimized_bytes += ok.optimized_bytes;
                     s.variants_created += ok.variants_created;
@@ -98,8 +119,10 @@ impl Summary {
                 }
             }
         }
+        s.delivery_bytes = s.optimized_bytes + s.retained_bytes;
+        s.written_bytes = s.optimized_bytes + s.backup_bytes;
         s.reduction_percent =
-            (s.original_bytes > 0).then(|| reduction(s.original_bytes, s.optimized_bytes));
+            (s.original_bytes > 0).then(|| reduction(s.original_bytes, s.delivery_bytes));
         s
     }
 }

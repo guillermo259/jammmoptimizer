@@ -4,6 +4,10 @@
 
 This file summarizes where JammmOptimizer comes from, what each version includes and where it is going. Dates use the `YYYY-MM-DD` format.
 
+## [1.8.0]
+
+- Compression presets, bounded quality search, minimum savings and separate byte totals.
+
 ## [1.7.0]
 
 - Reuse effective widths, stratify samples and support automatic concurrency and a memory budget.

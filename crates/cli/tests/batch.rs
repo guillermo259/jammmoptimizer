@@ -664,3 +664,61 @@ fn unique_widths_budget_and_stratified_sampling() {
         3 * out["summary"]["optimizedBytes"].as_u64().unwrap()
     );
 }
+
+#[test]
+fn presets_targets_and_saving_policies() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/photo.png"), PNG).unwrap();
+    for fmt in ["jpeg", "webp", "avif", "png"] {
+        for preset in ["fast", "balanced", "maximum"] {
+            let result = cli(root, &["--ai", "--estimate", "-f", fmt, "--preset", preset]);
+            assert!(result.status.success(), "{}", json_output(&result));
+        }
+    }
+    for args in [
+        &["--target-size", "0"][..],
+        &["--min-saving", "101"],
+        &["--target-size", "1kb", "-f", "png"],
+        &["--target-size", "1kb", "--min-quality", "90"],
+    ] {
+        assert!(!cli(root, args).status.success());
+    }
+    let data = json_output(&cli(
+        root,
+        &[
+            "--ai",
+            "--target-size",
+            "1b",
+            "--min-quality",
+            "30",
+            "--min-saving",
+            "100",
+        ],
+    ));
+    assert_eq!(data["summary"]["omittedVariants"], 1);
+    assert_eq!(data["summary"]["unmetTargets"], 1);
+    assert_eq!(data["summary"]["writtenBytes"], 0);
+    assert_eq!(data["summary"]["retainedBytes"], PNG.len());
+    assert_eq!(data["summary"]["reductionPercent"], 0.0);
+    assert!(!root.join("resultado/optimized/photo.webp").exists());
+    let mut args = vec![
+        "--ai",
+        "--preset",
+        "fast",
+        "--target-size",
+        "145b",
+        "--min-quality",
+        "10",
+    ];
+    let r = json_output(&cli(root, &args));
+    let v = &r["results"][0]["variants"][0];
+    assert!(v["quality"].as_u64().unwrap() >= 10);
+    assert_eq!(v["targetMet"], v["optimizedBytes"].as_u64().unwrap() <= 145);
+    args.push("--estimate");
+    let e = json_output(&cli(root, &args));
+    assert_eq!(
+        e["estimate"]["estimatedOptimizedBytes"],
+        v["optimizedBytes"]
+    );
+}

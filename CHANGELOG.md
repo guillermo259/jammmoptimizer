@@ -4,6 +4,10 @@
 
 Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y hacia dónde va. Las fechas usan el formato `AAAA-MM-DD`.
 
+## [1.8.0]
+
+- Perfiles de compresión, búsqueda de calidad por peso objetivo, ahorro mínimo y desglose de bytes.
+
 ## [1.7.0]
 
 - Reutilización de anchos, muestreo por grupos, concurrencia automática y presupuesto de memoria.
