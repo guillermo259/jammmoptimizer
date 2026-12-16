@@ -36,7 +36,7 @@ struct Cli {
 #[command(
     version,
     about = "JammmOptimizer · Optimiza las imágenes de la carpeta actual y sus subcarpetas",
-    after_help = "Ejemplos\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./fotos --dry-run --ai\n  jammm mcp --root ./fotos\n\nMantenimiento\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.5.0] [--force]\n  jammm uninstall [--yes]\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales."
+    after_help = "Ejemplos\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./fotos --dry-run --ai\n  jammm webp ./fotos --estimate --sample 10\n  jammm mcp --root ./fotos\n\nMantenimiento\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.5.0] [--force]\n  jammm uninstall [--yes]\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales."
 )]
 struct Quick {
     /// Formato de salida (webp, avif, jpeg, jpg, png)
@@ -63,6 +63,12 @@ struct Settings {
     /// Oculta el progreso y el resumen de texto
     #[arg(long)]
     quiet: bool,
+    /// Estima el ahorro codificando una muestra, sin escribir resultados
+    #[arg(long)]
+    estimate: bool,
+    /// Imágenes de la muestra para --estimate, de 1 a 200
+    #[arg(long, default_value_t = 5)]
+    sample: usize,
     /// Carpeta de resultados
     #[arg(short, long, default_value = "./resultado")]
     output: PathBuf,
@@ -114,6 +120,23 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
         overwrite: cli.overwrite,
         include_generated: cli.include_generated,
     };
+    if cli.estimate {
+        anyhow::ensure!(
+            !cli.dry_run && mode != Mode::Csv,
+            "--estimate no se combina con --dry-run ni con CSV"
+        );
+        let estimate = jammmoptimizer_core::estimate(opts, cli.sample)?;
+        if cli.ai || mode == Mode::Json {
+            agent::emit(&agent::estimated(&estimate))?
+        } else {
+            report::estimate(&estimate, cli.quiet)
+        }
+        return Ok(if estimate.failed == 0 {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
     if cli.dry_run {
         let plan = jammmoptimizer_core::preview(opts)?;
         if cli.ai || mode == Mode::Json {

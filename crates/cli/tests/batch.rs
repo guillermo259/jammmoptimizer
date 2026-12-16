@@ -1,9 +1,10 @@
-use jammmoptimizer_core::{Options, Outcome, optimize};
+use jammmoptimizer_core::{Options, Outcome, Progress, optimize, optimize_with};
 use serde_json::{Value, json};
 use std::{
     fs,
     path::Path,
     process::{Command, Output},
+    sync::atomic::{AtomicBool, Ordering},
 };
 use tempfile::{TempDir, tempdir};
 
@@ -376,4 +377,126 @@ fn doctor_reports_the_real_engine_and_fails_for_a_missing_library() {
     assert_eq!(broken.status.code(), Some(1));
     let text = String::from_utf8_lossy(&broken.stdout);
     assert!(text.contains("libvips") && text.contains("❌"), "{text}");
+}
+
+fn many_images(root: &Path, count: usize) {
+    for index in 0..count {
+        fs::write(root.join(format!("in/foto-{index:02}.jpg")), JPEG).unwrap();
+    }
+}
+
+#[test]
+fn estimate_is_exact_when_the_sample_covers_the_batch_and_writes_nothing() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/a.png"), PNG).unwrap();
+    fs::write(root.join("in/b.jpg"), JPEG).unwrap();
+    fs::write(root.join("in/c.tif"), TIFF).unwrap();
+    let estimate = json_output(&cli(root, &["--estimate", "--sample", "10", "--ai"]));
+    assert_eq!(estimate["success"], true);
+    assert_eq!(estimate["mode"], "estimate");
+    assert_eq!(estimate["estimate"]["exact"], true);
+    assert_eq!(estimate["estimate"]["totalImages"], 3);
+    assert_eq!(estimate["estimate"]["sampledImages"], 3);
+    assert!(
+        !root.join("resultado").exists(),
+        "estimar no debe crear la salida"
+    );
+
+    let real = json_output(&cli(root, &["-o", "real", "--report-format", "json"]));
+    assert_eq!(
+        estimate["estimate"]["estimatedOptimizedBytes"], real["summary"]["optimizedBytes"],
+        "una muestra completa debe coincidir con la conversión real"
+    );
+}
+
+#[test]
+fn estimate_extrapolates_from_a_partial_sample() {
+    let tmp = setup();
+    let root = tmp.path();
+    many_images(root, 8);
+    let text = cli(root, &["--estimate", "--sample", "2"]);
+    assert!(text.status.success());
+    let text = String::from_utf8_lossy(&text.stdout).into_owned();
+    assert!(
+        text.contains("Muestra: 2 de 8") && text.contains("aproximado"),
+        "{text}"
+    );
+
+    let estimate = json_output(&cli(root, &["--estimate", "--sample", "2", "--ai"]));
+    let data = &estimate["estimate"];
+    assert_eq!(data["exact"], false);
+    assert_eq!(data["sampledImages"], 2);
+    assert_eq!(data["sample"].as_array().unwrap().len(), 2);
+    assert!(data["sampleFraction"].as_f64().unwrap() > 0.2);
+    // Con imágenes idénticas la proporción de la muestra es la de todo el lote.
+    let real = json_output(&cli(root, &["-o", "real", "--report-format", "json"]));
+    assert_eq!(
+        data["estimatedOptimizedBytes"],
+        real["summary"]["optimizedBytes"]
+    );
+    assert!(!root.join("resultado").exists());
+}
+
+#[test]
+fn estimate_rejects_invalid_combinations() {
+    let tmp = setup();
+    many_images(tmp.path(), 2);
+    for args in [
+        &["--estimate", "--sample", "0"][..],
+        &["--estimate", "--sample", "201"][..],
+        &["--estimate", "--dry-run"][..],
+        &["--estimate", "--report-format", "csv"][..],
+    ] {
+        assert_eq!(cli(tmp.path(), args).status.code(), Some(1), "{args:?}");
+    }
+    assert!(!tmp.path().join("resultado").exists());
+}
+
+fn cancel_options(root: &Path) -> Options {
+    serde_json::from_value(json!({
+        "input": root.join("in"), "output": root.join("out"), "concurrency": 1,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn cancelling_stops_between_images_and_keeps_finished_ones_complete() {
+    let tmp = setup();
+    let root = tmp.path();
+    many_images(root, 5);
+    let cancel = AtomicBool::new(false);
+    let report = optimize_with(cancel_options(root), &cancel, |event| {
+        if let Progress::Image { completed: 1, .. } = event {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    })
+    .unwrap();
+    assert_eq!(report.summary.total, 5);
+    assert_eq!(report.summary.processed, 1);
+    assert_eq!(report.summary.skipped, 4);
+    assert!(report.summary.cancelled);
+    assert_eq!(report.results.len(), 1);
+    let written = fs::read_dir(root.join("out/optimized")).unwrap().count();
+    assert_eq!(written, 2, "una imagen y el marcador");
+    assert_eq!(
+        serde_json::to_value(&report.summary).unwrap()["cancelled"],
+        true
+    );
+}
+
+#[test]
+fn a_batch_cancelled_before_starting_writes_nothing() {
+    let tmp = setup();
+    let root = tmp.path();
+    many_images(root, 3);
+    let report = optimize_with(cancel_options(root), &AtomicBool::new(true), |_| {}).unwrap();
+    assert_eq!(report.summary.skipped, 3);
+    assert_eq!(report.summary.processed, 0);
+    assert!(!root.join("out").exists());
+
+    let finished = optimize(cancel_options(root), |_| {}).unwrap();
+    assert!(!finished.summary.cancelled);
+    assert_eq!(finished.summary.skipped, 0);
+    assert_eq!(finished.summary.processed, 3);
 }

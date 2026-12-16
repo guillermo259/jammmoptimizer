@@ -33,6 +33,46 @@ pub fn plan(p: &jammmoptimizer_core::Preview, quiet: bool) {
     }
 }
 
+pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
+    if e.failed > 0 {
+        eprintln!(
+            "{} imágenes con un plan fallido no entran en la estimación.",
+            e.failed
+        );
+    }
+    if quiet {
+        return;
+    }
+    println!(
+        "Estimación sin escritura · {} imágenes · {} variantes previstas · {} fallidas",
+        e.total_images, e.variants_planned, e.failed
+    );
+    println!(
+        "Muestra: {} de {} imágenes ({} fallidas) · {}",
+        e.sampled_images,
+        e.total_images,
+        e.sample_failed,
+        match e.sample_fraction {
+            Some(fraction) => format!("{:.1}% de los bytes originales", fraction * 100.),
+            None => "sin datos".into(),
+        }
+    );
+    match e.estimated_optimized_bytes {
+        Some(optimized) => println!(
+            "{} → {} | {}{}",
+            bytes(e.total_original_bytes),
+            bytes(optimized),
+            change(e.estimated_reduction_percent),
+            if e.exact {
+                " (exacto: se codificaron todas)"
+            } else {
+                " (aproximado: se extrapoló desde la muestra)"
+            }
+        ),
+        None => println!("No hay datos suficientes para estimar."),
+    }
+}
+
 fn bytes(n: u64) -> String {
     match n {
         0..1000 => format!("{n} B"),
