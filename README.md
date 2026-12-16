@@ -1,93 +1,143 @@
-<p align="center">
-  <img src="JammmOptimizer-minimalista.svg" alt="JammmOptimizer" width="420">
+**Español** · [English](README.en.md)
+
+<a id="readme-top"></a>
+
+[![Contributors][contributors-shield]][contributors-url]
+[![Forks][forks-shield]][forks-url]
+[![Stargazers][stars-shield]][stars-url]
+[![Issues][issues-shield]][issues-url]
+[![Release][release-shield]][release-url]
+[![License][license-shield]][license-url]
+
+<br />
+<div align="center">
+  <a href="https://github.com/guillermo259/jammmoptimizer">
+    <img src="JammmOptimizer-minimalista.svg" alt="Logo de JammmOptimizer" width="360">
+  </a>
+
+  <h3 align="center">JammmOptimizer</h3>
+
+  <p align="center">
+    Comprime carpetas completas de imágenes desde la terminal: WebP, AVIF, JPEG y PNG, con el ahorro medido en bytes reales.
+    <br />
+    <a href="https://github.com/guillermo259/jammmoptimizer/releases/latest"><strong>Descargar la última versión »</strong></a>
+    <br />
+    <br />
+    <a href="CHANGELOG.md">Changelog</a>
+    &middot;
+    <a href="https://github.com/guillermo259/jammmoptimizer/issues/new?labels=bug">Reportar un error</a>
+    &middot;
+    <a href="https://github.com/guillermo259/jammmoptimizer/issues/new?labels=enhancement">Proponer una mejora</a>
+  </p>
+</div>
+
+<!-- TABLE OF CONTENTS -->
+<details>
+  <summary>Índice</summary>
+  <ol>
+    <li><a href="#acerca-del-proyecto">Acerca del proyecto</a>
+      <ul><li><a href="#tecnologías">Tecnologías</a></li></ul>
+    </li>
+    <li><a href="#primeros-pasos">Primeros pasos</a>
+      <ul>
+        <li><a href="#requisitos">Requisitos</a></li>
+        <li><a href="#instalación">Instalación</a></li>
+      </ul>
+    </li>
+    <li><a href="#uso">Uso</a></li>
+    <li><a href="#hoja-de-ruta">Hoja de ruta</a></li>
+    <li><a href="#contribuir">Contribuir</a></li>
+    <li><a href="#licencia">Licencia</a></li>
+    <li><a href="#contacto">Contacto</a></li>
+    <li><a href="#agradecimientos">Agradecimientos</a></li>
+  </ol>
+</details>
+
+## Acerca del proyecto
+
+JammmOptimizer convierte y comprime carpetas completas de imágenes con un solo comando. Eliges formato, calidad y tamaños. El programa recorre las subcarpetas, conserva los originales y muestra cuánto ahorró cada archivo.
+
+Procesar un lote grande en un servicio web obliga a subir cada foto y revisarla de una en una. JammmOptimizer trabaja en tu equipo, procesa varias imágenes en paralelo y ofrece salida JSON y un servidor MCP para que un agente de IA pueda usarlo.
+
+### Tecnologías
+
+<p>
+  <img src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/libvips-8.15-2B7BB9?style=for-the-badge" alt="libvips">
+  <img src="https://img.shields.io/badge/MCP-servidor_local-6E56CF?style=for-the-badge" alt="MCP">
+  <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js">
 </p>
 
-Comprime una carpeta completa de imágenes desde la terminal. Elige un formato, una calidad y los tamaños que necesitas. JammmOptimizer procesa las subcarpetas de tu equipo, conserva los originales y muestra el ahorro de cada imagen.
+Rust y libvips forman el motor principal. Node.js con Sharp se mantiene como versión de referencia para comparar resultados.
 
-## Instalación
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
-Los instaladores incluyen la biblioteca de procesamiento de imágenes, así que no necesitas instalar nada más. Ninguno pide permisos de administrador.
+## Primeros pasos
 
-### Windows x64
+### Requisitos
 
-Abre PowerShell en la carpeta del proyecto después de clonarlo y ejecuta el instalador. Si no encuentra un paquete local, descarga el ZIP y su huella SHA-256 de la última release. Usa `-Version` para fijar una versión concreta.
+- **Windows x64.** El instalador incluye los ejecutables y libvips. No necesita WSL, Rust, Node.js ni permisos de administrador.
+- **Linux x86_64 con glibc.** El instalador autónomo no necesita `sudo`, Rust, Node.js ni conexión a Internet.
+- **Para compilar desde el código:** Rust con edición 2024, Cargo, un compilador de C, Bash, curl, tar y OpenSSL.
+
+### Instalación
+
+**Windows.** Desde la carpeta del repositorio clonado o del ZIP, ejecuta en PowerShell:
 
 ```powershell
 .\install.ps1
 ```
 
-También puedes descargar el [paquete de Windows](https://github.com/guillermo259/jammmoptimizer/releases/latest/download/JammmOptimizer-windows-x64.zip), descomprimirlo y abrir PowerShell en la carpeta extraída. El ZIP incluye `install.ps1`. Para fijar una versión, usa `.\install.ps1 -Version v1.3.0`.
+Si no hay un paquete local, el script descarga el ZIP de la última release y verifica su SHA-256. Para fijar una versión, usa `.\install.ps1 -Version v1.3.0`. Si PowerShell bloquea el script, ejecuta `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
 
-Si PowerShell bloquea el script, ejecuta `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
-
-El instalador incluye los ejecutables y libvips. Instala en `%LOCALAPPDATA%\Programs\JammmOptimizer` y añade esa carpeta al PATH de tu usuario y de la sesión actual. Funciona sin WSL, Rust, Node.js ni permisos de administrador. Cierra los procesos de JammmOptimizer antes de actualizar.
-
-```powershell
-cd "$HOME\Pictures"
-jammm webp -q 75 --sizes "480,800"
-```
-
-Si tu equipo impide ejecutar scripts de PowerShell, puedes usar directamente `.\jammm.exe --help` desde el ZIP descomprimido. Mantén `libvips-42.dll` junto al ejecutable. El flujo de publicación comprueba la instalación y una conversión en un equipo Windows antes de crear cada release.
-
-### Linux x86_64
-
-Requiere Linux x86_64 con glibc. Elige una de estas dos opciones. Ambas instalan los mismos archivos.
-
-**Opción 1: instalador autónomo.** Descarga [instalar-jammm.sh](https://github.com/guillermo259/jammmoptimizer/releases/latest/download/instalar-jammm.sh), guárdalo en una carpeta, abre una terminal en esa carpeta y ejecuta:
+**Linux, opción 1: instalador de la release.** Descarga [instalar-jammm.sh](https://github.com/guillermo259/jammmoptimizer/releases/latest/download/instalar-jammm.sh), abre una terminal en su carpeta y ejecuta:
 
 ```bash
 bash instalar-jammm.sh
 ```
 
-No necesita conexión a Internet, `sudo`, Rust ni Node.js. Puedes borrar el archivo al terminar. También está disponible en cada [release](https://github.com/guillermo259/jammmoptimizer/releases).
-
-**Opción 2: código fuente o paquete descomprimido.** Si clonaste el repositorio, ejecuta este comando desde su raíz:
+**Linux, opción 2: desde el código.** Clona el repositorio y ejecuta desde su raíz:
 
 ```bash
+git clone https://github.com/guillermo259/jammmoptimizer.git
+cd jammmoptimizer
 bash install.sh
 ```
 
-Si descomprimiste [JammmOptimizer-linux-x86_64.tar.gz](https://github.com/guillermo259/jammmoptimizer/releases/latest/download/JammmOptimizer-linux-x86_64.tar.gz), ejecuta el mismo comando dentro de la carpeta `JammmOptimizer`. Desde el código fuente, el instalador compila con Cargo. La primera compilación descarga libvips 8.15.3, así que necesita conexión a Internet.
+La primera compilación descarga libvips 8.15.3 y necesita conexión a Internet.
 
-Ambas opciones instalan:
+Ambas opciones de Linux instalan `jammm`, `jammmoptimizer` e `imgopt` en `~/.local/bin`, con los archivos en `~/.local/opt/JammmOptimizer`. Si `~/.local/bin` no está en tu `PATH`, el instalador lo añade a `~/.bashrc` o `~/.zshrc`. Abre una terminal nueva después de instalar.
 
-- Los comandos `jammm`, `jammmoptimizer` e `imgopt` en `~/.local/bin`, como enlaces a `~/.local/opt/JammmOptimizer`.
-- Si `~/.local/bin` no está en tu `PATH`, el instalador añade la línea necesaria a `~/.bashrc` o `~/.zshrc`. Abre una terminal nueva después de instalar.
+Comprueba la instalación con:
 
-Para comprobar la instalación, ejecuta `jammm --version` y después `jammm doctor`. El diagnóstico revisa el ejecutable, la biblioteca libvips, el comando en `PATH` y la instalación de usuario. No modifica archivos. Para actualizar, vuelve a ejecutar el instalador de la versión nueva. Para desinstalar, borra `~/.local/opt/JammmOptimizer` y los tres enlaces de `~/.local/bin`.
+```bash
+jammm --version
+jammm doctor
+```
 
-## Cómo funciona
+`jammm doctor` revisa el ejecutable, libvips, el `PATH` y la instalación sin modificar nada. Para desinstalar en Linux, borra `~/.local/opt/JammmOptimizer` y los tres enlaces en `~/.local/bin`.
 
-Cada ejecución de `jammm` sigue cuatro pasos:
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
-1. **Escaneo.** Busca imágenes en la carpeta indicada y en todas sus subcarpetas, en los formatos de la tabla de [Formatos compatibles](#formatos-compatibles). Omite los enlaces simbólicos, la carpeta de salida de la ejecución actual y las carpetas de resultados de lotes anteriores marcadas por JammmOptimizer.
-2. **Planificación.** Calcula las versiones de cada imagen según `--sizes`. Sin esa opción, genera una sola versión. Corrige la orientación EXIF antes de calcular los tamaños. Si un tamaño supera el ancho original, guarda la imagen al ancho original y lo indica como `sin ampliar`.
-3. **Procesamiento.** Convierte varias imágenes a la vez, hasta el número indicado con `-c` (5 por defecto). Las versiones de una misma imagen se generan en secuencia.
-4. **Escritura e informe.** Guarda las copias en `originals/` y las versiones nuevas en `optimized/`, con la misma estructura de subcarpetas que la entrada. Después muestra el informe. El ahorro se calcula con los bytes del original y del archivo generado.
+## Uso
 
-Si los destinos o la configuración tienen un problema, JammmOptimizer se detiene antes de escribir. Si falla una sola imagen durante el proceso, el resto del lote continúa. Para ver qué haría sin escribir archivos, añade `--dry-run`.
-
-## Primer lote
-
-Entra en la carpeta que contiene tus imágenes. Sustituye la ruta del ejemplo por la tuya.
+Entra en la carpeta con tus imágenes y ejecuta:
 
 ```bash
 cd "$HOME/Fotos del viaje"
 jammm webp -q 75 --sizes 480,800
 ```
 
-El comando convierte cada imagen a WebP con calidad 75 y genera dos versiones de hasta 480 y 800 píxeles de ancho. Encontrarás los archivos listos para usar en **`resultado/optimized/`**, dentro de la carpeta actual.
+El comando genera WebP de calidad 75 con dos anchos máximos, 480 y 800 px. Los resultados quedan en `resultado/optimized/`, y las copias de tus originales en `resultado/originals/`. Tus archivos originales no se modifican.
 
 ```text
 Fotos del viaje/
 ├── portada.jpg
-├── playa/
-│   └── atardecer.png
+├── playa/atardecer.png
 └── resultado/
     ├── originals/
     │   ├── portada.jpg
-    │   └── playa/
-    │       └── atardecer.png
+    │   └── playa/atardecer.png
     └── optimized/
         ├── portada-480w.webp
         ├── portada-800w.webp
@@ -96,176 +146,151 @@ Fotos del viaje/
             └── atardecer-800w.webp
 ```
 
-**Tus fotos de origen quedan intactas.** La carpeta `originals/` contiene copias adicionales con sus metadatos. Puedes omitirlas con `--no-keep-originals`. JammmOptimizer excluye la carpeta de salida del escaneo y escribe en ella un marcador `.jammmoptimizer-output` para que los lotes siguientes no vuelvan a procesar sus resultados. Si necesitas incluir esas carpetas, usa `--include-generated`.
+Cada línea del informe muestra la variante, sus dimensiones y el ahorro medido. `reducción 65.8%` compara los bytes del original con los del archivo generado. La calidad no equivale a un porcentaje de pérdida visual. Si pides un tamaño mayor que la imagen original, el informe lo marca como `sin ampliar`.
 
-Si solo quieres comprimir en WebP con calidad 75 y conservar el tamaño original, basta con ejecutar `jammm`. Para ver todas las opciones, usa `jammm --help`.
+### Cómo funciona
 
-### Cómo leer el resultado
+1. **Escaneo.** Busca imágenes en la carpeta y en sus subcarpetas. Omite los enlaces simbólicos, la carpeta de salida actual y los resultados de lotes anteriores que tienen el marcador `.jammmoptimizer-output`.
+2. **Planificación.** Calcula cada variante según `--sizes`, corrige la orientación EXIF y nunca amplía una imagen.
+3. **Procesamiento.** Convierte varias imágenes a la vez, hasta el número de `-c` (5 por defecto). Las variantes de una misma imagen se generan en secuencia.
+4. **Escritura e informe.** Publica los archivos de cada imagen cuando todas sus variantes están listas, y después muestra el resumen.
 
-Verás una línea por cada versión generada. Esta es una posible salida para una de las versiones del ejemplo.
+Si la configuración o los destinos tienen un problema, el programa se detiene antes de escribir. Si falla una sola imagen, el resto del lote continúa. Con `--dry-run` puedes ver los destinos y los tamaños sin crear archivos.
 
-```text
-✅ [1/2] portada.jpg → optimized/portada-800w.webp | WEBP calidad 75 | 800×450 | 2.40 MB (2400000 B) → 820.00 KB (820000 B) | reducción 65.8%
-```
-
-**Calidad 75** es el ajuste del codificador. **Reducción 65,8 %** es el ahorro real de espacio que se obtuvo al comparar los bytes del original y del archivo generado. La calidad no representa un porcentaje de pérdida visual. Si el archivo pesa más, la terminal muestra el aumento.
-
-El resumen cuenta una sola vez cada original procesado correctamente y suma todas sus versiones optimizadas. Excluye las copias de respaldo y los archivos fallidos. Si generas tres tamaños de una foto, los tres juntos pueden ocupar más que el original aunque cada uno sea más pequeño.
-
-## Agentes de IA y MCP
-
-Para conocer las opciones y previsualizar los destinos sin modificar archivos, ejecuta los dos primeros comandos. El tercero realiza la compresión y devuelve el resultado en JSON.
-
-```bash
-jammm --capabilities
-jammm webp ./fotos -o ./web --sizes 480,800 --dry-run --ai
-jammm webp ./fotos -o ./web --sizes 480,800 --ai
-```
-
-Para conectar un cliente MCP, configura el comando `jammm` con los argumentos `mcp --root /ruta/a/tus/imagenes`. El servidor local ofrece las herramientas `jammm_capabilities`, `jammm_plan` y `jammm_optimize`. En `jammm_plan` y `jammm_optimize`, usa `"detail":"summary"` para omitir la lista de imágenes y recibir solo el resumen. El argumento `includeGenerated` permite incluir resultados de lotes anteriores; por defecto se excluyen.
-
-Consulta la [guía de agentes y configuración MCP](docs/agentes.md), la [Skill para Codex](skills/jammmoptimizer/SKILL.md) y las [instrucciones para agentes](AGENTS.md).
-
-## Ejemplos
-
-Estos comandos trabajan en la carpeta donde estás. También puedes pasar una ruta después del formato para procesar otra carpeta.
-
-```bash
-jammm webp "$HOME/Fotos" -o "$HOME/Fotos optimizadas"
-```
-
-Si comparas configuraciones distintas, usa una salida diferente para cada lote. Así evitas sobrescribir los resultados o volver a procesarlos.
-
-### Preparar fotos para una web
-
-Convierte a WebP, limita el ancho a 1200 píxeles y omite las copias de respaldo.
-
-```bash
-jammm webp -o "$HOME/Web" -q 75 -w 1200 --no-keep-originals
-```
-
-### Comparar dos formatos
-
-Ejecuta el mismo lote dos veces. Compara el tamaño de los archivos y abre algunas fotos de cada carpeta para decidir qué calidad te conviene.
-
-```bash
-jammm webp -o "$HOME/WebP-75" -q 75 --no-keep-originals
-jammm avif -o "$HOME/AVIF-60" -q 60 --no-keep-originals
-```
-
-### Generar varios tamaños por imagen
-
-Para obtener anchos fijos, separa los valores con comas.
-
-```bash
-jammm webp -o "$HOME/Adaptables" --sizes 480,800,1200
-```
-
-Para generar versiones a escala, elige un ancho base con `-w`.
-
-```bash
-jammm webp -o "$HOME/App" -w 360 --sizes 1x,2x,3x
-```
-
-| Configuración | Archivos generados a partir de `foto.jpg` | Anchos solicitados |
-|---|---|---|
-| `--sizes 480,800,1200` | `foto-480w.webp`, `foto-800w.webp`, `foto-1200w.webp` | 480, 800 y 1200 px |
-| `-w 360 --sizes 1x,2x,3x` | `foto@1x.webp`, `foto@2x.webp`, `foto@3x.webp` | 360, 720 y 1080 px |
-| `--sizes 0.5x,1x` | `foto@0.5x.webp`, `foto@1x.webp` | La mitad del ancho original y el ancho completo |
-
-JammmOptimizer corrige la orientación según EXIF antes de calcular los tamaños, mantiene las proporciones y **nunca amplía** una imagen. Si pides 1200 px para una foto de 800 px, el nombre conserva el sufijo `-1200w` y el informe muestra los 800 px reales con la indicación `sin ampliar`.
-
-### Guardar un informe en CSV o JSON
-
-Elige CSV para abrir los resultados en una hoja de cálculo o JSON para utilizarlos en otro programa.
-
-```bash
-jammm webp -o "$HOME/Lote-CSV" --report-format csv > "$HOME/informe.csv"
-jammm webp -o "$HOME/Lote-JSON" --report-format json > "$HOME/informe.json"
-```
-
-El símbolo `>` guarda el informe en el archivo indicado y reemplaza su contenido si ya existe. El progreso y los errores siguen visibles en la terminal. CSV contiene una fila por versión y registra los fallos. JSON incluye la configuración, los resultados y el resumen. Un valor negativo de `reductionPercent` indica que el archivo creció.
-
-## Formatos compatibles
-
-| Formato | Extensiones de entrada | Formato después de `jammm` | Detalle de la salida |
-|---|---|---|---|
-| WebP | `.webp` | `webp` | Predeterminado. Admite transparencia. |
-| AVIF | `.avif` | `avif` | Admite transparencia. |
-| JPEG | `.jpg`, `.jpeg` | `jpg` o `jpeg` | Genera `.jpg` con MozJPEG y fondo blanco en las zonas transparentes. |
-| PNG | `.png` | `png` | Compresión sin pérdida. Ignora `-q`. |
-| TIFF | `.tif`, `.tiff` | Solo entrada | Se convierte al formato que elijas. |
-
-Se reconocen extensiones en mayúsculas y minúsculas. Cada ejecución aplica el mismo formato al lote completo. Las imágenes optimizadas se guardan sin los metadatos EXIF personales. Para archivos compatibles con varias páginas o fotogramas, se procesa solo el primero.
-
-## Opciones
+### Opciones principales
 
 ```text
 jammm [formato] [carpeta] [opciones]
 ```
 
-| Opción | Función | Valor predeterminado |
+| Opción | Función | Por defecto |
 |---|---|---|
-| `-o`, `--output` | Carpeta de resultados | `./resultado` en la carpeta actual de la terminal |
 | `formato` | `webp`, `avif`, `jpg`, `jpeg` o `png` | `webp` |
-| `carpeta` | Directorio de entrada | Carpeta actual |
-| `-q`, `--quality` | Calidad del codificador, entero de 1 a 100 | `75` |
-| `-w`, `--width` | Ancho en píxeles o base para las escalas | Ancho original orientado |
-| `-s`, `--sizes` | Lista de anchos o escalas separados por comas | Una versión por imagen |
-| `-c`, `--concurrency` | Máximo de imágenes en paralelo, entero positivo | `5` |
-| `--no-keep-originals` | Omite la copia en `originals/` | Se copian los originales |
-| `--include-generated` | Incluye carpetas marcadas como resultados de lotes anteriores | Se excluyen |
-| `--overwrite` | Reemplaza los archivos de destino previstos, incluidas las copias | Se protegen los archivos existentes |
+| `-q`, `--quality` | Calidad del codificador, de 1 a 100. Se ignora en PNG. | `75` |
+| `-s`, `--sizes` | Anchos (`480,800`) o escalas (`1x,2x`) | Una versión por imagen |
+| `-w`, `--width` | Ancho base para las escalas | Ancho original |
+| `-o`, `--output` | Carpeta de resultados | `./resultado` |
+| `-c`, `--concurrency` | Imágenes en paralelo | `5` |
+| `--no-keep-originals` | No copia los originales | Se copian |
+| `--overwrite` | Reemplaza los archivos de destino | Se protegen |
+| `--include-generated` | Procesa también resultados de lotes anteriores | Se excluyen |
 | `--report-format` | Informe en `text`, `csv` o `json` | `text` |
-| `--ai` | Devuelve un objeto JSON, incluso ante errores de procesamiento | Desactivado |
-| `--capabilities` | Describe formatos y opciones en JSON | Desactivado |
-| `--dry-run` | Planifica tamaños y destinos sin crear archivos | Desactivado |
-| `--quiet` | Oculta progreso y resumen en texto | Desactivado |
-| `-h`, `--help` | Muestra la ayuda | — |
-| `-V`, `--version` | Muestra la versión | — |
+| `--dry-run` | Planifica sin escribir archivos | Desactivado |
+| `--ai` | Salida JSON para agentes, también en errores | Desactivado |
 
-Los comandos anteriores siguen disponibles con su sintaxis habitual. Por ejemplo, `jammmoptimizer ./fotos -f webp -q 75` e `imgopt ./fotos -f webp -q 75` equivalen a `jammm webp ./fotos -q 75`.
+Para la lista completa, ejecuta `jammm --help`.
 
-## Problemas frecuentes
+### Formatos
 
-| Qué sucede | Cómo resolverlo |
+| Formato | Entrada | Salida | Notas |
+|---|---|---|---|
+| WebP | `.webp` | `webp` | Predeterminado. Admite transparencia. |
+| AVIF | `.avif` | `avif` | Admite transparencia. |
+| JPEG | `.jpg`, `.jpeg` | `jpg`, `jpeg` | MozJPEG, con fondo blanco en las zonas transparentes. |
+| PNG | `.png` | `png` | Sin pérdida. Ignora `-q`. |
+| TIFF | `.tif`, `.tiff` | Solo entrada | Se convierte al formato que elijas. |
+
+### Agentes de IA y MCP
+
+Para un agente, `jammm --capabilities` describe formatos y opciones en JSON, y `--dry-run --ai` previsualiza un lote sin escribir archivos. El servidor MCP local se configura así:
+
+```json
+{
+  "mcpServers": {
+    "jammmoptimizer": {
+      "command": "jammm",
+      "args": ["mcp", "--root", "/ruta/a/tus/imagenes"]
+    }
+  }
+}
+```
+
+El servidor ofrece `jammm_capabilities`, `jammm_plan` y `jammm_optimize`. Con `"detail": "summary"` recibes solo el resumen en lotes grandes. Consulta la [guía de agentes y MCP](docs/agentes.md), la [Skill para Codex](skills/jammmoptimizer/SKILL.md) y las [instrucciones para agentes](AGENTS.md).
+
+### Solución de problemas
+
+| Problema | Solución |
 |---|---|
-| La terminal no encuentra `jammm` | Abre una terminal nueva. Si sigue ocurriendo, ejecuta `~/.local/bin/jammm --help` y revisa que `~/.local/bin` esté en tu `PATH`. |
-| Aparece un error de libvips | Comprueba que `libvips-cpp.so.42` esté junto al ejecutable. Si compilaste desde el código fuente, vuelve a ejecutar el script de instalación en la raíz del proyecto. |
-| El destino ya existe | Elige otra carpeta con `-o` para conservar ambos lotes. Usa `--overwrite` solo si quieres reemplazar los resultados anteriores. |
-| Aparece una colisión de destinos | `logo.jpg` y `logo.png` en la misma carpeta producirían `logo.webp`. Renombra uno o sepáralos en subcarpetas. La colisión detiene el lote incluso con `--overwrite`. |
-| No se procesa ninguna imagen | Comprueba que la entrada sea una carpeta con formatos compatibles. El programa omite los enlaces simbólicos y excluye la carpeta de salida si está dentro de la entrada. |
-| El equipo consume mucha memoria | Prueba con `-c 2` o `-c 1`. Cada tarea procesa los tamaños de una misma imagen en secuencia. La opción controla el paralelismo, sin fijar un límite de RAM. |
-| Una imagen falla | Revisa la ruta y el mensaje de error. El resto del lote continúa. Para repetirlo, elige otra salida o usa `--overwrite`. |
-| El instalador dice que ya existe otro programa en `~/.local/bin` | El instalador no reemplaza archivos que no son suyos. Renombra o borra ese archivo y vuelve a ejecutar el instalador. |
-| PowerShell bloquea `install.ps1` | Ejecuta `powershell -ExecutionPolicy Bypass -File .\install.ps1`, o usa `.\jammm.exe` desde la carpeta extraída. |
-| El lote procesa resultados de una ejecución anterior | Desde la versión 1.3.0 se omiten las carpetas con el marcador `.jammmoptimizer-output`. Si quieres reprocesarlas, usa `--include-generated`. |
+| La terminal no encuentra `jammm` | Abre una terminal nueva y revisa que `~/.local/bin` (Linux) o la carpeta de instalación (Windows) esté en el `PATH`. |
+| Error de libvips | Ejecuta `jammm doctor`. Si falta la biblioteca, vuelve a instalar. |
+| El destino ya existe | Usa otra carpeta con `-o`, o `--overwrite` si quieres reemplazarlo. |
+| Colisión de destinos | Dos archivos como `logo.jpg` y `logo.png` producen el mismo `logo.webp`. Renombra uno o sepáralos en subcarpetas. |
+| Se procesan resultados anteriores | Desde la 1.3.0 se omiten las carpetas marcadas. Para incluirlas, usa `--include-generated`. |
+| Consumo alto de memoria | Usa `-c 2` o `-c 1`. |
 
-La entrada y la salida deben ser carpetas distintas. Los errores de configuración y los conflictos de destino se detectan antes de escribir. Para automatizaciones, el código de salida es `0` si el proceso termina correctamente y `1` si falla una imagen o se interrumpe el lote por un error.
+La entrada y la salida deben ser carpetas distintas. El código de salida es `0` si el proceso termina bien y `1` si falla una imagen o se interrumpe el lote.
 
-## Desarrollo
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
-Para compilar desde Linux, necesitas Rust con soporte para la edición 2024, Cargo, un compilador de C, Bash, curl, tar y OpenSSL. Desde la raíz del proyecto, `bash install.sh` prepara libvips 8.15.3, compila los ejecutables y los instala para tu usuario. La primera compilación requiere conexión a Internet.
+## Hoja de ruta
 
-Para generar el paquete Windows desde Linux con el destino Rust `x86_64-pc-windows-gnu`, MinGW-w64 y `zip`, usa `bash scripts/package-windows.sh`. El script comprueba la huella SHA-512 de la distribución de libvips y genera el ZIP y su archivo SHA-256 en `packages/`. Si ya compilaste los ejecutables en `target/x86_64-pc-windows-gnu/release/`, usa `--from-build`.
+Consulta [CHANGELOG.md](CHANGELOG.md) para el historial completo.
 
-Los paquetes generados no se versionan. Al hacer push de una etiqueta `v*`, el workflow `.github/workflows/release.yml` ejecuta las pruebas, prueba la instalación en Linux y Windows y publica en GitHub Releases el ZIP, el `.tar.gz`, `instalar-jammm.sh`, `install.ps1`, `LICENSE`, `THIRD_PARTY_NOTICES.md` y `SHA256SUMS`.
+- [x] Marcador para no reprocesar resultados anteriores
+- [x] Comando `jammm doctor`
+- [x] Releases automatizadas con checksums y prueba en Windows
+- [x] Modo resumido en MCP
+- [x] Avisos de terceros completos
+- [ ] Progreso y cancelación en MCP
+- [ ] Comando `jammm uninstall`
+- [ ] Comando `jammm update` con verificación de checksums
+- [ ] Interfaz de escritorio con Tauri
 
-Cuando cambien las dependencias, regenera `THIRD_PARTY_NOTICES.md` con `python3 scripts/third-party-notices.py`. Los textos de las bibliotecas de libvips se conservan en `third_party/libvips-licenses/`.
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
-Para compilar y generar el instalador sin instalar nada en tu cuenta, ejecuta `bash scripts/package-linux.sh`. Los archivos generados son `target/instalar-jammm.sh` y `target/JammmOptimizer-linux-x86_64.tar.gz`. Puedes usar `./target/release/jammm --help` directamente. Si ejecutas `cargo clean`, vuelve a preparar la biblioteca con `bash scripts/libvips-linux.sh`. La variable `JAMMM_LIBVIPS` permite indicar la ruta absoluta a otra biblioteca compatible.
+## Contribuir
 
-Desde la raíz del proyecto, ejecuta `cargo test --workspace --locked` para correr las pruebas. La [guía del motor Rust](docs/motor-rust.md) explica la integración futura con Tauri y la comparación con la [versión de referencia en Node.js](reference/node).
+Las contribuciones son bienvenidas.
 
-Los accesos opcionales `npm start -- ./fotos` y `node ./bin/imgopt.js ./fotos` utilizan el ejecutable Rust de `target/release`. El historial y la hoja de ruta están en [CHANGELOG.md](CHANGELOG.md).
+1. Haz fork del proyecto.
+2. Crea una rama desde `develop`: `git checkout -b feat/nombre-del-cambio`.
+3. Escribe los commits con el formato `tipo(alcance): descripción`, por ejemplo `fix(cli): corregir ruta en Windows`.
+4. Ejecuta `cargo test --workspace --locked` y `cargo clippy --workspace --all-targets -- -D warnings`.
+5. Abre un pull request hacia `develop`.
+
+Si cambias opciones o formatos, actualiza también las capacidades, el esquema MCP y la guía de agentes. Al contribuir aceptas que tu aporte se distribuya bajo AGPL-3.0-or-later.
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
 ## Licencia
 
 Copyright (C) 2026 Guillermo Hernandez.
 
-JammmOptimizer se distribuye bajo la [GNU Affero General Public License v3.0 o posterior](LICENSE) (AGPL-3.0-or-later). Puedes usar, estudiar, modificar y redistribuir el programa.
+JammmOptimizer se distribuye bajo la [GNU Affero General Public License v3.0 o posterior](LICENSE) (AGPL-3.0-or-later). Puedes usarlo, estudiarlo, modificarlo y redistribuirlo. Si lo distribuyes, o lo modificas y lo ofreces como servicio en red, debes publicar el código fuente correspondiente bajo la misma licencia.
 
-- Si distribuyes el programa o una versión modificada, debes entregar su código fuente bajo la misma licencia.
-- Si modificas el programa y lo ofreces como servicio accesible por red, también debes ofrecer el código fuente de tu versión modificada.
+Las licencias de libvips y de las dependencias de Rust están en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Las bibliotecas incluidas en los paquetes, como libvips, mantienen sus propias licencias. `THIRD_PARTY_NOTICES.md` reúne sus avisos y textos, junto con los de las dependencias de Rust. `libvips-LICENSES.md` conserva el listado original de upstream.
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+## Contacto
+
+Guillermo Hernandez · [@guillermo259](https://github.com/guillermo259)
+
+Enlace del proyecto: [github.com/guillermo259/jammmoptimizer](https://github.com/guillermo259/jammmoptimizer)
+
+Para preguntas o errores, abre un [issue](https://github.com/guillermo259/jammmoptimizer/issues).
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+## Agradecimientos
+
+* [libvips](https://www.libvips.org), el motor de procesamiento de imágenes
+* [clap](https://github.com/clap-rs/clap) y [rayon](https://github.com/rayon-rs/rayon), crates de Rust que usa el proyecto
+* [Sharp](https://sharp.pixelplumbing.com), usado por la versión de referencia en Node.js
+* [Shields.io](https://shields.io), para los badges
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+<!-- MARKDOWN LINKS & IMAGES -->
+[contributors-shield]: https://img.shields.io/github/contributors/guillermo259/jammmoptimizer.svg?style=for-the-badge
+[contributors-url]: https://github.com/guillermo259/jammmoptimizer/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/guillermo259/jammmoptimizer.svg?style=for-the-badge
+[forks-url]: https://github.com/guillermo259/jammmoptimizer/network/members
+[stars-shield]: https://img.shields.io/github/stars/guillermo259/jammmoptimizer.svg?style=for-the-badge
+[stars-url]: https://github.com/guillermo259/jammmoptimizer/stargazers
+[issues-shield]: https://img.shields.io/github/issues/guillermo259/jammmoptimizer.svg?style=for-the-badge
+[issues-url]: https://github.com/guillermo259/jammmoptimizer/issues
+[release-shield]: https://img.shields.io/github/v/release/guillermo259/jammmoptimizer?style=for-the-badge
+[release-url]: https://github.com/guillermo259/jammmoptimizer/releases/latest
+[license-shield]: https://img.shields.io/github/license/guillermo259/jammmoptimizer.svg?style=for-the-badge
+[license-url]: https://github.com/guillermo259/jammmoptimizer/blob/main/LICENSE
