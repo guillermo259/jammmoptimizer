@@ -94,8 +94,8 @@ try {
             "https://github.com/guillermo259/jammmoptimizer/releases/download/$Version"
         }
         $archive = Join-Path $temporary 'JammmOptimizer-windows-x64.zip'
-        Invoke-WebRequest -Uri "$base/JammmOptimizer-windows-x64.zip" -OutFile $archive
-        Invoke-WebRequest -Uri "$base/JammmOptimizer-windows-x64.zip.sha256" -OutFile "$archive.sha256"
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/JammmOptimizer-windows-x64.zip" -OutFile $archive
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/JammmOptimizer-windows-x64.zip.sha256" -OutFile "$archive.sha256"
         $downloaded = Join-Path $temporary 'download'
         Expand-VerifiedArchive $archive $downloaded
         $use = $downloaded

@@ -48,7 +48,8 @@ fn installer_name() -> &'static str {
 fn windows_script(installer: &Path, tag: &str, folder: &Path, log: &Path) -> String {
     format!(
         "{wait}$log = {log}\n\
-         try {{ & {installer} -Version {tag} *>> $log }} catch {{ $_ | Out-File -Append -LiteralPath $log }}\n\
+         \"inicio $(Get-Date -Format o)\" | Out-File -LiteralPath $log\n\
+         try {{ & {installer} -Version {tag} *>> $log; \"fin con código $LASTEXITCODE\" | Out-File -Append -LiteralPath $log }} catch {{ $_ | Out-File -Append -LiteralPath $log }}\n\
          Remove-Item -LiteralPath {folder} -Recurse -Force -ErrorAction SilentlyContinue\n\
          Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n",
         wait = wait_for_exit_script(),

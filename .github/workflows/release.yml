@@ -120,6 +120,18 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Falló $exe $arguments`n$text" }
             return $text | ConvertFrom-Json
           }
+          function Show-Diagnostics {
+            Write-Host '--- Diagnóstico de tareas diferidas ---'
+            foreach ($name in 'jammm-update.log', 'jammm-uninstall.log') {
+              $file = Join-Path ([IO.Path]::GetTempPath()) $name
+              if (Test-Path $file) { Write-Host "[$name]"; Get-Content $file | Write-Host } else { Write-Host "[$name] no existe" }
+            }
+            Write-Host 'Scripts pendientes:'
+            Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'jammm-task-*.ps1' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName }
+            Write-Host 'Procesos powershell:'
+            Get-Process powershell -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.Id) $($_.StartTime)" }
+          }
+          trap { Show-Diagnostics; break }
           function Wait-Until([scriptblock]$condition, [int]$seconds, [string]$what) {
             for ($i = 0; $i -lt $seconds; $i += 2) {
               if (& $condition) { return }
