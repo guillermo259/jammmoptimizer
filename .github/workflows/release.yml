@@ -101,6 +101,16 @@ jobs:
             throw 'No se generó la imagen esperada en Windows.'
           }
 
+          # Una versión explícita que no coincide con el paquete local no debe instalar ese paquete.
+          $current = ((& $exe --version) -split ' ')[-1]
+          $failed = $false
+          try { & "$bundle\install.ps1" -Version 'v0.0.1' } catch { $failed = $true }
+          if (-not $failed) { throw 'install.ps1 -Version v0.0.1 debía fallar al no existir esa release.' }
+          if (((& $exe --version) -split ' ')[-1] -ne $current) { throw 'La instalación cambió tras una versión inválida.' }
+          # La versión que sí coincide se instala desde el paquete local.
+          & "$bundle\install.ps1" -Version "v$current"
+          if (((& $exe --version) -split ' ')[-1] -ne $current) { throw 'No se instaló la versión solicitada.' }
+
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, windows-smoke]
