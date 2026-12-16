@@ -27,3 +27,5 @@ desktop.ini
 
 # Paquetes generados: se publican en GitHub Releases
 packages/
+docs/test1.en.md
+docs/test1.md
