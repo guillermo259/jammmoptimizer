@@ -152,6 +152,27 @@ jobs:
           if (-not $doctor.success) { throw 'doctor --ai informó un error' }
           if (-not ($doctor.checks | Where-Object { $_.id -eq 'libvips' -and $_.level -eq 'ok' })) { throw 'doctor no cargó libvips' }
 
+          # Estimación de compresión y progreso por MCP con el ejecutable de Windows.
+          $lab = Join-Path $env:RUNNER_TEMP 'jammm-agentes'
+          New-Item -ItemType Directory -Force -Path "$lab\fotos" | Out-Null
+          foreach ($name in 'a.jpg', 'b.jpg') {
+            Copy-Item "$env:GITHUB_WORKSPACE\crates\cli\tests\fixtures\oriented.jpg" "$lab\fotos\$name"
+          }
+          Push-Location "$lab\fotos"
+          $estimate = Get-Json $exe @('webp', '--estimate', '--sample', '5', '--ai')
+          Pop-Location
+          if (-not $estimate.estimate.exact -or $estimate.estimate.totalImages -ne 2) { throw 'La estimación debía ser exacta con 2 imágenes' }
+          if (Test-Path "$lab\fotos\resultado") { throw 'La estimación no debe escribir resultados' }
+          $requests = @(
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}',
+            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"jammm_optimize","_meta":{"progressToken":"win"},"arguments":{"input":"fotos","output":"web","detail":"summary"}}}'
+          )
+          $replies = @($requests | & $exe mcp --root $lab)
+          if ($LASTEXITCODE -ne 0) { throw 'El servidor MCP terminó con error' }
+          $progress = @($replies | Where-Object { $_ -like '*notifications/progress*' })
+          if ($progress.Count -ne 2) { throw "Se esperaban 2 notificaciones de progreso y hay $($progress.Count)" }
+          if (-not (@($replies | Where-Object { $_ -like '*"id":2*' }).Count)) { throw 'Falta la respuesta final de jammm_optimize' }
+
           # Sin --yes solo informa. Consulta la última release real de GitHub.
           $plan = Get-Json $exe @('update', '--ai')
           if ($plan.applied -or -not $plan.dryRun) { throw 'update sin --yes no debía aplicar nada' }
