@@ -108,6 +108,7 @@ El escaneo omite las carpetas `optimized/` y `originals/` de lotes anteriores, q
 - `sampleFraction`: parte de los bytes originales que cubre la muestra. Cuanto menor sea, menos fiable es la extrapolación, sobre todo si las imágenes son muy distintas entre sí.
 - `estimatedOptimizedBytes` y `estimatedReductionPercent`: el resultado. Preséntalos como una estimación cuando `exact` sea `false`.
 - `sample`: las imágenes medidas, con sus bytes. `"detail": "summary"` la omite.
+- `sampleFailed` y `sampleErrors`: las imágenes de la muestra que no se pudieron codificar, con la ruta y el motivo. Si hay alguna, `success` es `false`, el código de salida es 1 y `exact` es `false`: la cifra se calculó solo con las imágenes que sí se codificaron, así que trátala como parcial y revisa el error antes de fiarte de ella.
 
 ### Progreso y cancelación
 

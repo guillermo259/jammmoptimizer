@@ -2,6 +2,12 @@
 
 Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y hacia dónde va. Las fechas usan el formato `AAAA-MM-DD`.
 
+## [1.5.1] - 2026-12-16
+
+### Corregido
+
+- La estimación (`--estimate` y `jammm_estimate`) terminaba con código 0 y `success: true` aunque fallara parte de la muestra, y descartaba el error. Ahora un fallo al codificar una imagen de la muestra hace que `success` sea `false` y que el código de salida sea 1, igual que la conversión real de ese lote. `estimate.sampleErrors` indica qué imagen falló y por qué, y la CLI de texto lo muestra con la indicación «parcial». La cifra se sigue calculando con las imágenes que sí se codificaron.
+
 ## [1.5.0] - 2026-12-16
 
 ### Añadido
