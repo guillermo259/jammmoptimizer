@@ -26,7 +26,11 @@ pub fn capabilities() -> Value {
             "--report-format":["text","json","csv"],"--capabilities":"Describe the CLI",
             "--version":"Print version"
         },
-        "commands":{"doctor":"jammm doctor — check the installation and the libvips engine without changing files"},
+        "commands":{
+            "doctor":"jammm doctor [--ai] — check the installation and load libvips like a conversion would. Writes nothing",
+            "update":"jammm update [--yes] [--version vX.Y.Z] [--force] [--ai] — without --yes only reports the available version; with --yes downloads the installer from GitHub Releases and verifies its SHA-256",
+            "uninstall":"jammm uninstall [--yes] [--ai] — without --yes only lists what would be removed; with --yes removes only the files the installers created"
+        },
         "exitCodes":{"0":"success","1":"partial or fatal error"},
         "mcp":{"transport":"stdio","command":"jammm mcp --root <directory>",
             "tools":["jammm_capabilities","jammm_plan","jammm_optimize"],

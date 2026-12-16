@@ -1,11 +1,102 @@
 //! Diseño de la instalación de usuario y utilidades compartidas por `doctor`,
 //! `update` y `uninstall`.
+use anyhow::{Result, bail};
+use serde_json::Value;
 use std::{
     collections::HashSet,
     env,
     ffi::OsString,
     path::{Path, PathBuf},
+    process::ExitCode,
 };
+
+pub mod release;
+pub mod sha256;
+pub mod uninstall;
+pub mod update;
+
+/// Resultado de un comando de mantenimiento: JSON para agentes y líneas para personas.
+pub struct Outcome {
+    pub json: Value,
+    pub text: Vec<String>,
+    pub success: bool,
+}
+
+/// Imprime el resultado según el modo y devuelve el código de salida.
+pub fn finish(ai: bool, result: Result<Outcome>) -> ExitCode {
+    match result {
+        Ok(outcome) => {
+            if ai {
+                let _ = crate::agent::emit(&outcome.json);
+            } else {
+                for line in &outcome.text {
+                    println!("{line}");
+                }
+            }
+            if outcome.success {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(error) => {
+            if ai {
+                let _ = crate::agent::emit(&crate::agent::error(&format!("{error:#}")));
+            } else {
+                eprintln!("JammmOptimizer · {error:#}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Texto entre comillas simples para PowerShell.
+pub fn ps_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "''"))
+}
+
+/// Ejecuta un script de PowerShell cuando este proceso termine. Windows no permite sustituir
+/// ni borrar un `.exe` en uso, así que `update` y `uninstall` terminan su trabajo desde fuera.
+#[cfg(windows)]
+pub fn spawn_after_exit(script: &str) -> Result<PathBuf> {
+    use std::{
+        fs,
+        os::windows::process::CommandExt,
+        process::{Command, Stdio},
+    };
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let path = env::temp_dir().join(format!("jammm-task-{}.ps1", std::process::id()));
+    fs::write(&path, script)?;
+    Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
+        .arg(&path)
+        .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    Ok(path)
+}
+
+#[cfg(not(windows))]
+pub fn spawn_after_exit(_script: &str) -> Result<PathBuf> {
+    bail!("Esta operación diferida solo existe en Windows")
+}
+
+/// Cabecera común de los scripts diferidos: espera a que termine este proceso.
+pub fn wait_for_exit_script() -> String {
+    format!(
+        "$ErrorActionPreference = 'Continue'\nWait-Process -Id {} -Timeout 60 -ErrorAction SilentlyContinue\n",
+        std::process::id()
+    )
+}
 
 /// Comandos que instalan los scripts de instalación.
 pub const COMMANDS: [&str; 3] = ["jammm", "jammmoptimizer", "imgopt"];
@@ -88,7 +179,7 @@ pub fn find_in_path(name: &str, path: Option<OsString>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Resuelve una ruta para mostrarla sin romper si no existe.
+/// Ruta lista para mostrar.
 pub fn display(path: &Path) -> String {
     path.display().to_string()
 }

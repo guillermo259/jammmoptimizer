@@ -1,5 +1,20 @@
-use crate::maintenance::{self, command_file, find_in_path, install_dir};
+use crate::maintenance::{
+    self, Outcome, command_file, find_in_path, finish, install_dir, release::curl_available,
+};
+use clap::Parser;
+use serde_json::{Value, json};
 use std::{env, process::ExitCode};
+
+#[derive(Parser)]
+#[command(
+    name = "jammm doctor",
+    about = "Revisa la instalación y el motor libvips sin modificar archivos"
+)]
+struct Args {
+    /// Un único objeto JSON en la salida estándar
+    #[arg(long)]
+    ai: bool,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Level {
@@ -16,6 +31,14 @@ impl Level {
             Self::Info => "ℹ️ ",
             Self::Warning => "⚠️ ",
             Self::Error => "❌",
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::Error => "error",
         }
     }
 }
@@ -109,22 +132,49 @@ fn run_checks() -> Vec<Check> {
             "No hay instalación de usuario (es normal si ejecutas target/release).",
         )),
     }
+    checks.push(if curl_available() {
+        check("updater", Level::Ok, "curl disponible para jammm update")
+    } else {
+        check(
+            "updater",
+            Level::Info,
+            "curl no está en PATH. jammm update lo necesita.",
+        )
+    });
     checks
 }
 
-pub fn main() -> ExitCode {
-    let checks = run_checks();
-    println!("JammmOptimizer doctor · {}", env!("CARGO_PKG_VERSION"));
-    for item in &checks {
-        println!("{} {}: {}", item.level.icon(), item.id, item.detail);
-    }
-    if checks.iter().any(|item| item.level == Level::Error) {
-        eprintln!(
-            "Diagnóstico: hay errores. Vuelve a ejecutar el instalador o revisa JAMMM_LIBVIPS."
-        );
-        ExitCode::FAILURE
+fn outcome(checks: &[Check]) -> Outcome {
+    let success = checks.iter().all(|item| item.level != Level::Error);
+    let mut text = vec![format!(
+        "JammmOptimizer doctor · {}",
+        env!("CARGO_PKG_VERSION")
+    )];
+    text.extend(
+        checks
+            .iter()
+            .map(|item| format!("{} {}: {}", item.level.icon(), item.id, item.detail)),
+    );
+    text.push(if success {
+        "Diagnóstico: componentes necesarios encontrados.".into()
     } else {
-        println!("Diagnóstico: componentes necesarios encontrados.");
-        ExitCode::SUCCESS
+        "Diagnóstico: hay errores. Vuelve a ejecutar el instalador o revisa JAMMM_LIBVIPS.".into()
+    });
+    let list: Vec<Value> = checks
+        .iter()
+        .map(|item| json!({"id": item.id, "level": item.level.name(), "detail": item.detail}))
+        .collect();
+    Outcome {
+        json: json!({
+            "schemaVersion": 1, "success": success, "command": "doctor",
+            "version": env!("CARGO_PKG_VERSION"), "checks": list,
+        }),
+        text,
+        success,
     }
+}
+
+pub fn main() -> ExitCode {
+    let args = Args::parse_from(env::args_os().skip(1));
+    finish(args.ai, Ok(outcome(&run_checks())))
 }
