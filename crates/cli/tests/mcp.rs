@@ -14,6 +14,7 @@ const JPEG: &[u8] = include_bytes!("fixtures/oriented.jpg");
 
 fn call(root: &Path, requests: &[Value]) -> Vec<Value> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_jammm"))
+        .env("JAMMM_LANG", "es")
         .arg("mcp")
         .arg("--root")
         .arg(root)
@@ -195,6 +196,7 @@ struct Session {
 impl Session {
     fn start(root: &Path) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_jammm"))
+            .env("JAMMM_LANG", "es")
             .args(["mcp", "--root"])
             .arg(root)
             .stdin(Stdio::piped())

@@ -1,15 +1,13 @@
 use crate::maintenance::{
     self, Outcome, command_file, find_in_path, finish, install_dir, release::curl_available,
 };
-use clap::Parser;
+use clap::{Command, Parser};
+use jammmoptimizer_core::{msg, tr};
 use serde_json::{Value, json};
 use std::{env, process::ExitCode};
 
 #[derive(Parser)]
-#[command(
-    name = "jammm doctor",
-    about = "Revisa la instalación y el motor libvips sin modificar archivos"
-)]
+#[command(name = "jammm doctor")]
 struct Args {
     /// Un único objeto JSON en la salida estándar
     #[arg(long)]
@@ -64,12 +62,32 @@ fn engine_check() -> Check {
             "libvips",
             Level::Ok,
             match configured {
-                Some(path) => format!("libvips {version} cargada desde JAMMM_LIBVIPS={path}"),
-                None => format!("libvips {version} cargada correctamente"),
+                Some(path) => msg!(
+                    "libvips {version} cargada desde JAMMM_LIBVIPS={path}",
+                    "libvips {version} loaded from JAMMM_LIBVIPS={path}"
+                ),
+                None => msg!(
+                    "libvips {version} cargada correctamente",
+                    "libvips {version} loaded successfully"
+                ),
             },
         ),
         Err(error) => check("libvips", Level::Error, format!("{error:#}")),
     }
+}
+
+fn localize(command: Command) -> Command {
+    command
+        .about(tr(
+            "Revisa la instalación y el motor libvips sin modificar archivos",
+            "Checks the installation and the libvips engine without changing files",
+        ))
+        .mut_arg("ai", |arg| {
+            arg.help(tr(
+                "Un único objeto JSON en la salida estándar",
+                "A single JSON object on standard output",
+            ))
+        })
 }
 
 fn run_checks() -> Vec<Check> {
@@ -83,7 +101,10 @@ fn run_checks() -> Vec<Check> {
         Err(error) => check(
             "executable",
             Level::Warning,
-            format!("No se pudo determinar el ejecutable: {error}"),
+            msg!(
+                "No se pudo determinar el ejecutable: {error}",
+                "Could not determine the executable: {error}"
+            ),
         ),
     });
     checks.push(engine_check());
@@ -92,7 +113,7 @@ fn run_checks() -> Vec<Check> {
         check(
             "path",
             Level::Warning,
-            "El comando jammm no está en PATH. Abre una terminal nueva o revisa la instalación.",
+            tr("El comando jammm no está en PATH. Abre una terminal nueva o revisa la instalación.", "The jammm command is not in PATH. Open a new terminal or check the installation."),
         )
     } else {
         check(
@@ -116,29 +137,49 @@ fn run_checks() -> Vec<Check> {
                 check(
                     "notices",
                     Level::Ok,
-                    "LICENSE y THIRD_PARTY_NOTICES.md instalados",
+                    tr(
+                        "LICENSE y THIRD_PARTY_NOTICES.md instalados",
+                        "LICENSE and THIRD_PARTY_NOTICES.md are installed",
+                    ),
                 )
             } else {
                 check(
                     "notices",
                     Level::Warning,
-                    format!("Faltan en la instalación: {}", missing.join(", ")),
+                    msg!(
+                        "Faltan en la instalación: {}",
+                        "Missing from the installation: {}",
+                        missing.join(", ")
+                    ),
                 )
             });
         }
         _ => checks.push(check(
             "install",
             Level::Info,
-            "No hay instalación de usuario (es normal si ejecutas target/release).",
+            tr(
+                "No hay instalación de usuario (es normal si ejecutas target/release).",
+                "There is no user installation (normal if you run target/release).",
+            ),
         )),
     }
     checks.push(if curl_available() {
-        check("updater", Level::Ok, "curl disponible para jammm update")
+        check(
+            "updater",
+            Level::Ok,
+            tr(
+                "curl disponible para jammm update",
+                "curl is available for jammm update",
+            ),
+        )
     } else {
         check(
             "updater",
             Level::Info,
-            "curl no está en PATH. jammm update lo necesita.",
+            tr(
+                "curl no está en PATH. jammm update lo necesita.",
+                "curl is not in PATH. jammm update needs it.",
+            ),
         )
     });
     checks
@@ -156,9 +197,17 @@ fn outcome(checks: &[Check]) -> Outcome {
             .map(|item| format!("{} {}: {}", item.level.icon(), item.id, item.detail)),
     );
     text.push(if success {
-        "Diagnóstico: componentes necesarios encontrados.".into()
+        tr(
+            "Diagnóstico: componentes necesarios encontrados.",
+            "Diagnosis: required components found.",
+        )
+        .into()
     } else {
-        "Diagnóstico: hay errores. Vuelve a ejecutar el instalador o revisa JAMMM_LIBVIPS.".into()
+        tr(
+            "Diagnóstico: hay errores. Vuelve a ejecutar el instalador o revisa JAMMM_LIBVIPS.",
+            "Diagnosis: there are errors. Run the installer again or check JAMMM_LIBVIPS.",
+        )
+        .into()
     });
     let list: Vec<Value> = checks
         .iter()
@@ -175,6 +224,6 @@ fn outcome(checks: &[Check]) -> Outcome {
 }
 
 pub fn main() -> ExitCode {
-    let args = Args::parse_from(env::args_os().skip(1));
+    let args: Args = crate::help::parse_with(env::args_os().skip(1), localize);
     finish(args.ai, Ok(outcome(&run_checks())))
 }

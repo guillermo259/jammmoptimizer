@@ -1,6 +1,6 @@
 use crate::Mode;
 use anyhow::Result;
-use jammmoptimizer_core::{Format, Outcome, Progress, Report};
+use jammmoptimizer_core::{Format, Outcome, Progress, Report, msg, tr};
 use serde::Serialize;
 use std::io;
 
@@ -11,7 +11,7 @@ pub fn plan(p: &jammmoptimizer_core::Preview, quiet: bool) {
         }
         if !quiet && let Some(plan) = &item.plan {
             if let Some(dest) = &plan.original {
-                println!("Copia → {}", dest.display());
+                println!("{}", msg!("Copia → {}", "Copy → {}", dest.display()));
             }
             for target in &plan.targets {
                 println!(
@@ -25,10 +25,14 @@ pub fn plan(p: &jammmoptimizer_core::Preview, quiet: bool) {
     }
     if !quiet {
         println!(
-            "Simulación sin escritura · {} imágenes · {} variantes previstas · {} fallidas",
-            p.results.len(),
-            p.variants_planned,
-            p.failed
+            "{}",
+            msg!(
+                "Simulación sin escritura · {} imágenes · {} variantes previstas · {} fallidas",
+                "Dry run, nothing written · {} images · {} variants planned · {} failed",
+                p.results.len(),
+                p.variants_planned,
+                p.failed
+            )
         );
     }
 }
@@ -36,8 +40,12 @@ pub fn plan(p: &jammmoptimizer_core::Preview, quiet: bool) {
 pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
     if e.failed > 0 {
         eprintln!(
-            "{} imágenes con un plan fallido no entran en la estimación.",
-            e.failed
+            "{}",
+            msg!(
+                "{} imágenes con un plan fallido no entran en la estimación.",
+                "{} images with a failed plan are not part of the estimate.",
+                e.failed
+            )
         );
     }
     for error in &e.sample_errors {
@@ -47,18 +55,35 @@ pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
         return;
     }
     println!(
-        "Estimación sin escritura · {} imágenes · {} variantes previstas · {} fallidas",
-        e.total_images, e.variants_planned, e.failed
+        "{}",
+        msg!(
+            "Estimación sin escritura · {} imágenes · {} variantes previstas · {} fallidas",
+            "Estimate, nothing written · {} images · {} variants planned · {} failed",
+            e.total_images,
+            e.variants_planned,
+            e.failed
+        )
     );
-    println!(
-        "Muestra: {} de {} imágenes ({} fallidas) · {}",
-        e.sampled_images,
-        e.total_images,
-        e.sample_failed,
-        match e.sample_fraction {
-            Some(fraction) => format!("{:.1}% de los bytes originales", fraction * 100.),
-            None => "sin datos".into(),
+    let coverage = match e.sample_fraction {
+        Some(fraction) => {
+            let share = fraction * 100.;
+            msg!(
+                "{share:.1}% de los bytes originales",
+                "{share:.1}% of the original bytes"
+            )
         }
+        None => tr("sin datos", "no data").into(),
+    };
+    println!(
+        "{}",
+        msg!(
+            "Muestra: {} de {} imágenes ({} fallidas) · {}",
+            "Sample: {} of {} images ({} failed) · {}",
+            e.sampled_images,
+            e.total_images,
+            e.sample_failed,
+            coverage
+        )
     );
     match e.estimated_optimized_bytes {
         Some(optimized) => println!(
@@ -67,14 +92,29 @@ pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
             bytes(optimized),
             change(e.estimated_reduction_percent),
             if e.exact {
-                " (exacto: se codificaron todas)"
+                tr(
+                    " (exacto: se codificaron todas)",
+                    " (exact: every image was encoded)",
+                )
             } else if e.sample_failed > 0 {
-                " (parcial: fallaron imágenes de la muestra)"
+                tr(
+                    " (parcial: fallaron imágenes de la muestra)",
+                    " (partial: sample images failed)",
+                )
             } else {
-                " (aproximado: se extrapoló desde la muestra)"
+                tr(
+                    " (aproximado: se extrapoló desde la muestra)",
+                    " (approximate: extrapolated from the sample)",
+                )
             }
         ),
-        None => println!("No hay datos suficientes para estimar."),
+        None => println!(
+            "{}",
+            tr(
+                "No hay datos suficientes para estimar.",
+                "Not enough data to estimate."
+            )
+        ),
     }
 }
 
@@ -88,10 +128,13 @@ fn bytes(n: u64) -> String {
 
 fn change(p: Option<f64>) -> String {
     match p {
-        None => "sin datos".into(),
-        Some(0.) => "sin cambio".into(),
-        Some(n) if n > 0. => format!("reducción {n:.1}%"),
-        Some(n) => format!("aumento {:.1}%", -n),
+        None => tr("sin datos", "no data").into(),
+        Some(0.) => tr("sin cambio", "no change").into(),
+        Some(n) if n > 0. => msg!("reducción {n:.1}%", "reduction {n:.1}%"),
+        Some(n) => {
+            let n = -n;
+            msg!("aumento {n:.1}%", "increase {n:.1}%")
+        }
     }
 }
 
@@ -115,13 +158,16 @@ pub fn progress(event: Progress<'_>, mode: Mode, format: Format, quality: u8) {
                 Outcome::Failure { error } => eprintln!("❌ {label} → {error}"),
                 Outcome::Success(ok) => {
                     let codec = if format == Format::Png {
-                        "PNG sin pérdida".into()
+                        tr("PNG sin pérdida", "PNG lossless").into()
                     } else {
-                        format!("{} calidad {quality}", format.name().to_uppercase())
+                        {
+                            let name = format.name().to_uppercase();
+                            msg!("{name} calidad {quality}", "{name} quality {quality}")
+                        }
                     };
                     for v in &ok.variants {
                         let note = if v.was_clamped_by_enlargement {
-                            " (sin ampliar)"
+                            tr(" (sin ampliar)", " (not enlarged)")
                         } else {
                             ""
                         };
@@ -146,23 +192,32 @@ pub fn progress(event: Progress<'_>, mode: Mode, format: Format, quality: u8) {
         }
         Progress::Finished { summary: s } => {
             log(format!(
-                "\nJammmOptimizer · {:.2} s · {} procesadas · {} fallidas ({}) · {} variantes",
-                s.elapsed_seconds,
-                s.processed,
-                s.failed,
-                bytes(s.failed_bytes),
-                s.variants_created
+                "\n{}",
+                msg!(
+                    "JammmOptimizer · {:.2} s · {} procesadas · {} fallidas ({}) · {} variantes",
+                    "JammmOptimizer · {:.2} s · {} processed · {} failed ({}) · {} variants",
+                    s.elapsed_seconds,
+                    s.processed,
+                    s.failed,
+                    bytes(s.failed_bytes),
+                    s.variants_created
+                )
             ));
-            log(format!(
+            log(msg!(
                 "Fuentes procesadas → todas las variantes | {} → {} | {}",
+                "Processed sources → all variants | {} → {} | {}",
                 bytes(s.original_bytes),
                 bytes(s.optimized_bytes),
                 change(s.reduction_percent)
             ));
             if let Some(dir) = &s.originals_dir {
-                log(format!("Originales en {}", dir.display()))
+                log(msg!("Originales en {}", "Originals in {}", dir.display()))
             }
-            log(format!("Resultados en {}", s.optimized_dir.display()));
+            log(msg!(
+                "Resultados en {}",
+                "Results in {}",
+                s.optimized_dir.display()
+            ));
         }
     }
 }

@@ -2,6 +2,7 @@
 //! y con la mayoría de distribuciones, para no añadir un cliente HTTP al ejecutable.
 use super::sha256::sha256_hex;
 use anyhow::{Context, Result, bail, ensure};
+use jammmoptimizer_core::{msg, tr};
 use std::{env, fs, path::Path, process::Command};
 
 pub const DEFAULT_BASE: &str = "https://github.com/guillermo259/jammmoptimizer/releases";
@@ -14,7 +15,10 @@ pub fn releases_base() -> Result<String> {
     let local = base.starts_with("http://127.0.0.1") || base.starts_with("http://localhost");
     ensure!(
         base.starts_with("https://") || local,
-        "JAMMM_RELEASES_URL debe usar https, salvo en localhost"
+        msg!(
+            "JAMMM_RELEASES_URL debe usar https, salvo en localhost",
+            "JAMMM_RELEASES_URL must use https, except on localhost"
+        )
     );
     Ok(base)
 }
@@ -34,8 +38,12 @@ pub fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
 
 /// Etiqueta normalizada, por ejemplo `v1.4.0`. Es el único texto que llega a URLs y scripts.
 pub fn normalize_tag(text: &str) -> Result<String> {
-    let (major, minor, patch) = parse_version(text)
-        .with_context(|| format!("Versión inválida «{text}». Usa el formato v1.4.0"))?;
+    let (major, minor, patch) = parse_version(text).with_context(|| {
+        msg!(
+            "Versión inválida «{text}». Usa el formato v1.4.0",
+            "Invalid version «{text}». Use the format v1.4.0"
+        )
+    })?;
     Ok(format!("v{major}.{minor}.{patch}"))
 }
 
@@ -68,14 +76,22 @@ pub fn latest_tag(base: &str) -> Result<String> {
         .args(["-w", "%{url_effective}"])
         .arg(format!("{base}/latest"))
         .output()
-        .context("No se pudo ejecutar curl")?;
+        .context(tr("No se pudo ejecutar curl", "Could not run curl"))?;
     ensure!(
         out.status.success(),
-        "No se pudo consultar la última release: {}",
-        String::from_utf8_lossy(&out.stderr).trim()
+        msg!(
+            "No se pudo consultar la última release: {}",
+            "Could not query the latest release: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )
     );
     let url = String::from_utf8_lossy(&out.stdout).into_owned();
-    tag_from_url(&url).with_context(|| format!("La respuesta no indica una versión: {url}"))
+    tag_from_url(&url).with_context(|| {
+        msg!(
+            "La respuesta no indica una versión: {url}",
+            "The response does not name a version: {url}"
+        )
+    })
 }
 
 pub fn download(url: &str, dest: &Path) -> Result<()> {
@@ -84,11 +100,14 @@ pub fn download(url: &str, dest: &Path) -> Result<()> {
         .arg(dest)
         .arg(url)
         .output()
-        .context("No se pudo ejecutar curl")?;
+        .context(tr("No se pudo ejecutar curl", "Could not run curl"))?;
     ensure!(
         out.status.success(),
-        "No se pudo descargar {url}: {}",
-        String::from_utf8_lossy(&out.stderr).trim()
+        msg!(
+            "No se pudo descargar {url}: {}",
+            "Could not download {url}: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )
     );
     Ok(())
 }
@@ -102,10 +121,20 @@ pub fn verify_checksum(sums: &str, name: &str, file: &Path) -> Result<()> {
             (rest.trim().trim_start_matches('*') == name).then(|| hash.to_ascii_lowercase())
         })
         .next()
-        .with_context(|| format!("SHA256SUMS no incluye {name}"))?;
-    let actual = sha256_hex(&fs::read(file).with_context(|| format!("No se pudo leer {name}"))?);
+        .with_context(|| {
+            msg!(
+                "SHA256SUMS no incluye {name}",
+                "SHA256SUMS does not include {name}"
+            )
+        })?;
+    let actual = sha256_hex(
+        &fs::read(file).with_context(|| msg!("No se pudo leer {name}", "Could not read {name}"))?,
+    );
     if actual != expected {
-        bail!("La huella SHA-256 de {name} no coincide. Se canceló la actualización.");
+        bail!(msg!(
+            "La huella SHA-256 de {name} no coincide. Se canceló la actualización.",
+            "The SHA-256 checksum of {name} does not match. The update was cancelled."
+        ));
     }
     Ok(())
 }

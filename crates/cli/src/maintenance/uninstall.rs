@@ -4,7 +4,8 @@ use super::{
     spawn_after_exit, wait_for_exit_script,
 };
 use anyhow::{Context, Result, ensure};
-use clap::Parser;
+use clap::{Command, Parser};
+use jammmoptimizer_core::{Lang, lang, msg, tr};
 use serde_json::json;
 use std::{
     collections::HashSet,
@@ -15,10 +16,7 @@ use std::{
 };
 
 #[derive(Parser)]
-#[command(
-    name = "jammm uninstall",
-    about = "Elimina la instalación de usuario de JammmOptimizer. Sin --yes solo muestra qué se quitaría"
-)]
+#[command(name = "jammm uninstall")]
 struct Args {
     /// Confirma y elimina los archivos
     #[arg(long)]
@@ -36,6 +34,23 @@ struct Plan {
     links: Vec<PathBuf>,
     keep: Vec<(PathBuf, String)>,
     notes: Vec<String>,
+}
+
+fn localize(command: Command) -> Command {
+    command
+        .about(tr(
+            "Elimina la instalación de usuario de JammmOptimizer. Sin --yes solo muestra qué se quitaría",
+            "Removes the user installation of JammmOptimizer. Without --yes it only shows what would be removed",
+        ))
+        .mut_arg("yes", |arg| {
+            arg.help(tr("Confirma y elimina los archivos", "Confirm and remove the files"))
+        })
+        .mut_arg("ai", |arg| {
+            arg.help(tr(
+                "Un único objeto JSON en la salida estándar",
+                "A single JSON object on standard output",
+            ))
+        })
 }
 
 fn walk(dir: &Path, found: &mut Vec<(PathBuf, bool)>) -> Result<()> {
@@ -58,8 +73,9 @@ fn profile_notes(notes: &mut Vec<String>) {
     let zsh = std::env::var_os("ZDOTDIR").map_or_else(|| home.clone(), PathBuf::from);
     for profile in [home.join(".bashrc"), zsh.join(".zshrc")] {
         if fs::read_to_string(&profile).is_ok_and(|text| text.contains("# JammmOptimizer")) {
-            notes.push(format!(
+            notes.push(msg!(
                 "El instalador añadió el PATH a {}. No lo modifico: borra a mano las líneas «# JammmOptimizer» y «export PATH=...» si quieres quitarlo.",
+                "The installer added the PATH to {}. I do not edit it: delete the lines «# JammmOptimizer» and «export PATH=...» by hand if you want to remove it.",
                 display(&profile)
             ));
         }
@@ -67,21 +83,35 @@ fn profile_notes(notes: &mut Vec<String>) {
 }
 
 fn plan() -> Result<Plan> {
-    let dir = install_dir().context("No se pudo determinar la carpeta de instalación")?;
+    let dir = install_dir().context(tr(
+        "No se pudo determinar la carpeta de instalación",
+        "Could not determine the installation folder",
+    ))?;
     let mut plan = Plan {
         dir: dir.clone(),
         ..Plan::default()
     };
     match fs::symlink_metadata(&dir) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(plan),
-        Err(error) => return Err(error).context("No se pudo revisar la carpeta de instalación"),
+        Err(error) => {
+            return Err(error).context(tr(
+                "No se pudo revisar la carpeta de instalación",
+                "Could not inspect the installation folder",
+            ));
+        }
         Ok(meta) => {
             ensure!(
                 !meta.file_type().is_symlink(),
-                "La carpeta de instalación es un enlace simbólico: {}",
-                display(&dir)
+                msg!(
+                    "La carpeta de instalación es un enlace simbólico: {}",
+                    "The installation folder is a symbolic link: {}",
+                    display(&dir)
+                )
             );
-            ensure!(meta.is_dir(), "{} no es una carpeta", display(&dir));
+            ensure!(
+                meta.is_dir(),
+                msg!("{} no es una carpeta", "{} is not a folder", display(&dir))
+            );
         }
     }
     plan.installed = true;
@@ -94,7 +124,8 @@ fn plan() -> Result<Plan> {
     found.sort();
     for (path, symlink) in found {
         if symlink {
-            plan.keep.push((path, "enlace simbólico".into()));
+            plan.keep
+                .push((path, tr("enlace simbólico", "symbolic link").into()));
         } else if known.contains(&path) {
             plan.files.push(path);
         } else {
@@ -112,21 +143,43 @@ fn plan() -> Result<Plan> {
                     if fs::read_link(&link).is_ok_and(|target| target == dir.join(name)) {
                         plan.links.push(link);
                     } else {
-                        plan.keep.push((link, "apunta a otra instalación".into()));
+                        plan.keep.push((
+                            link,
+                            tr(
+                                "apunta a otra instalación",
+                                "points to another installation",
+                            )
+                            .into(),
+                        ));
                     }
                 }
-                Ok(_) => plan
-                    .keep
-                    .push((link, "no es un enlace de JammmOptimizer".into())),
+                Ok(_) => plan.keep.push((
+                    link,
+                    tr(
+                        "no es un enlace de JammmOptimizer",
+                        "is not a JammmOptimizer link",
+                    )
+                    .into(),
+                )),
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
-                Err(error) => return Err(error).context("No se pudo revisar ~/.local/bin"),
+                Err(error) => {
+                    return Err(error).context(tr(
+                        "No se pudo revisar ~/.local/bin",
+                        "Could not inspect ~/.local/bin",
+                    ));
+                }
             }
         }
         profile_notes(&mut plan.notes);
     }
     if cfg!(windows) {
-        plan.notes
-            .push("También se quitará la carpeta de instalación del PATH del usuario.".into());
+        plan.notes.push(
+            tr(
+                "También se quitará la carpeta de instalación del PATH del usuario.",
+                "The installation folder will also be removed from the user PATH.",
+            )
+            .into(),
+        );
     }
     Ok(plan)
 }
@@ -188,24 +241,31 @@ fn run(args: &Args) -> Result<Outcome> {
     });
     let mut text = vec![];
     if !plan.installed {
-        text.push(format!(
+        text.push(msg!(
             "No hay una instalación de JammmOptimizer en {}.",
+            "There is no JammmOptimizer installation in {}.",
             display(&plan.dir)
         ));
-        json["message"] = "No hay instalación de usuario.".into();
+        json["message"] = tr(
+            "No hay instalación de usuario.",
+            "There is no user installation.",
+        )
+        .into();
         return Ok(Outcome {
             json,
             text,
             success: true,
         });
     }
-    text.push(format!(
-        "{} {} archivos y {} enlaces de {}",
-        if args.yes {
-            "Se eliminan"
-        } else {
-            "Se eliminarían"
-        },
+    let verb = match (args.yes, lang()) {
+        (true, Lang::Es) => "Se eliminan",
+        (false, Lang::Es) => "Se eliminarían",
+        (true, Lang::En) => "Removing",
+        (false, Lang::En) => "Would remove",
+    };
+    text.push(msg!(
+        "{verb} {} archivos y {} enlaces de {}",
+        "{verb} {} files and {} links from {}",
         plan.files.len(),
         plan.links.len(),
         display(&plan.dir)
@@ -214,15 +274,29 @@ fn run(args: &Args) -> Result<Outcome> {
         text.push(format!("  - {}", display(path)));
     }
     if !plan.keep.is_empty() {
-        text.push("Se conservan estos elementos:".into());
+        text.push(tr("Se conservan estos elementos:", "These items are kept:").into());
         for (path, reason) in &plan.keep {
             text.push(format!("  · {} ({reason})", display(path)));
         }
     }
-    text.extend(plan.notes.iter().map(|note| format!("Nota: {note}")));
+    text.extend(
+        plan.notes
+            .iter()
+            .map(|note| msg!("Nota: {note}", "Note: {note}")),
+    );
     if !args.yes {
-        text.push("No se cambió nada. Ejecuta jammm uninstall --yes para confirmar.".into());
-        json["message"] = "Simulación. Usa --yes para eliminar.".into();
+        text.push(
+            tr(
+                "No se cambió nada. Ejecuta jammm uninstall --yes para confirmar.",
+                "Nothing was changed. Run jammm uninstall --yes to confirm.",
+            )
+            .into(),
+        );
+        json["message"] = tr(
+            "Simulación. Usa --yes para eliminar.",
+            "Dry run. Use --yes to remove.",
+        )
+        .into();
         return Ok(Outcome {
             json,
             text,
@@ -232,17 +306,38 @@ fn run(args: &Args) -> Result<Outcome> {
     if cfg!(windows) {
         spawn_after_exit(&windows_script(&plan))?;
         json["deferred"] = true.into();
-        json["message"] = "La eliminación termina cuando se cierra este comando.".into();
-        text.push("La eliminación termina en unos segundos, cuando este comando se cierre.".into());
+        json["message"] = tr(
+            "La eliminación termina cuando se cierra este comando.",
+            "Removal finishes when this command exits.",
+        )
+        .into();
+        text.push(
+            tr(
+                "La eliminación termina en unos segundos, cuando este comando se cierre.",
+                "Removal finishes in a few seconds, once this command exits.",
+            )
+            .into(),
+        );
     } else {
         for path in plan.files.iter().chain(&plan.links) {
-            fs::remove_file(path)
-                .with_context(|| format!("No se pudo borrar {}", display(path)))?;
+            fs::remove_file(path).with_context(|| {
+                msg!("No se pudo borrar {}", "Could not delete {}", display(path))
+            })?;
         }
         remove_empty_dirs(&plan.dir);
         json["removed"] = true.into();
-        json["message"] = "JammmOptimizer se desinstaló.".into();
-        text.push("JammmOptimizer se desinstaló.".into());
+        json["message"] = tr(
+            "JammmOptimizer se desinstaló.",
+            "JammmOptimizer was uninstalled.",
+        )
+        .into();
+        text.push(
+            tr(
+                "JammmOptimizer se desinstaló.",
+                "JammmOptimizer was uninstalled.",
+            )
+            .into(),
+        );
     }
     Ok(Outcome {
         json,
@@ -252,6 +347,6 @@ fn run(args: &Args) -> Result<Outcome> {
 }
 
 pub fn main() -> ExitCode {
-    let args = Args::parse_from(std::env::args_os().skip(1));
+    let args: Args = crate::help::parse_with(std::env::args_os().skip(1), localize);
     finish(args.ai, run(&args))
 }

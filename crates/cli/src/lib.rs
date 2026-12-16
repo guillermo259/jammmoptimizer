@@ -1,11 +1,12 @@
 mod agent;
 mod doctor;
+mod help;
 mod maintenance;
 mod mcp;
 mod report;
 use anyhow::Result;
 use clap::{Args, Parser, ValueEnum};
-use jammmoptimizer_core::{Format, Options, optimize};
+use jammmoptimizer_core::{Format, Options, msg, optimize};
 use std::{path::PathBuf, process::ExitCode};
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
@@ -16,12 +17,7 @@ enum Mode {
 }
 
 #[derive(Parser)]
-#[command(
-    version,
-    about = "JammmOptimizer · Convierte y comprime carpetas de imágenes",
-    args_override_self = true,
-    after_help = "Ejemplos\n  jammmoptimizer ./fotos -f webp -q 75\n  jammmoptimizer ./fotos -w 480 -s 1x,2x,3x -o ./web\n  jammmoptimizer ./fotos -s 480,800,1200 --report-format csv > informe.csv\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales."
-)]
+#[command(version, args_override_self = true)]
 struct Cli {
     /// Carpeta de imágenes originales
     input: PathBuf,
@@ -33,11 +29,7 @@ struct Cli {
 }
 
 #[derive(Parser)]
-#[command(
-    version,
-    about = "JammmOptimizer · Optimiza las imágenes de la carpeta actual y sus subcarpetas",
-    after_help = "Ejemplos\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./fotos --dry-run --ai\n  jammm webp ./fotos --estimate --sample 10\n  jammm mcp --root ./fotos\n\nMantenimiento\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.5.0] [--force]\n  jammm uninstall [--yes]\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales."
-)]
+#[command(version)]
 struct Quick {
     /// Formato de salida (webp, avif, jpeg, jpg, png)
     #[arg(value_name = "FORMATO", default_value = "webp")]
@@ -70,8 +62,8 @@ struct Settings {
     #[arg(long, default_value_t = 5)]
     sample: usize,
     /// Carpeta de resultados
-    #[arg(short, long, default_value = "./resultado")]
-    output: PathBuf,
+    #[arg(short, long)]
+    output: Option<PathBuf>,
     /// Calidad entre 1 y 100. Se ignora para PNG
     #[arg(short, long, default_value_t = 75)]
     quality: u8,
@@ -106,11 +98,16 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
     let mode = cli.report_format;
     anyhow::ensure!(
         !(mode == Mode::Csv && (cli.ai || cli.dry_run)),
-        "CSV solo está disponible al procesar sin --ai"
+        msg!(
+            "CSV solo está disponible al procesar sin --ai",
+            "CSV is only available when processing without --ai"
+        )
     );
     let opts = Options {
         input,
-        output: cli.output,
+        output: cli
+            .output
+            .unwrap_or_else(jammmoptimizer_core::default_output),
         format,
         quality: cli.quality,
         width: cli.width,
@@ -123,7 +120,10 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
     if cli.estimate {
         anyhow::ensure!(
             !cli.dry_run && mode != Mode::Csv,
-            "--estimate no se combina con --dry-run ni con CSV"
+            msg!(
+                "--estimate no se combina con --dry-run ni con CSV",
+                "--estimate cannot be combined with --dry-run or CSV"
+            )
         );
         let estimate = jammmoptimizer_core::estimate(opts, cli.sample)?;
         if cli.ai || mode == Mode::Json {
@@ -173,7 +173,9 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
 }
 
 pub fn main() -> ExitCode {
-    execute(Cli::try_parse().map(|cli| (cli.input, cli.format, cli.settings)))
+    execute(
+        help::try_parse_with::<Cli>(help::legacy).map(|cli| (cli.input, cli.format, cli.settings)),
+    )
 }
 
 pub fn quick() -> ExitCode {
@@ -188,7 +190,9 @@ pub fn quick() -> ExitCode {
         Some("uninstall") => return maintenance::uninstall::main(),
         _ => {}
     }
-    execute(Quick::try_parse().map(|cli| (cli.input, cli.format, cli.settings)))
+    execute(
+        help::try_parse_with::<Quick>(help::quick).map(|cli| (cli.input, cli.format, cli.settings)),
+    )
 }
 
 fn execute(parsed: Result<(PathBuf, Format, Settings), clap::Error>) -> ExitCode {

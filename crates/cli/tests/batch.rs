@@ -19,6 +19,7 @@ fn setup() -> TempDir {
 }
 fn cli(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_jammmoptimizer"))
+        .env("JAMMM_LANG", "es")
         .current_dir(dir)
         .arg("in")
         .args(args)
@@ -189,6 +190,7 @@ fn codecs_csv_and_errors() {
         assert!(!records[1][10].is_empty());
         assert!(Path::new(&records[0][1]).is_file());
         let readback = Command::new(env!("CARGO_BIN_EXE_imgopt"))
+            .env("JAMMM_LANG", "es")
             .current_dir(root)
             .args([
                 &format!("{format}/optimized"),
@@ -296,6 +298,7 @@ fn generated_outputs_are_excluded_from_later_scans() {
 
 fn jammm(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_jammm"))
+        .env("JAMMM_LANG", "es")
         .current_dir(dir)
         .args(args)
         .output()
@@ -370,6 +373,7 @@ fn doctor_reports_the_real_engine_and_fails_for_a_missing_library() {
     assert!(text.contains("libvips 8."), "{text}");
 
     let broken = Command::new(env!("CARGO_BIN_EXE_jammm"))
+        .env("JAMMM_LANG", "es")
         .arg("doctor")
         .env("JAMMM_LIBVIPS", tmp.path().join("no-existe.so"))
         .output()

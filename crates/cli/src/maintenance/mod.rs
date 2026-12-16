@@ -90,7 +90,10 @@ pub fn spawn_after_exit(script: &str) -> Result<PathBuf> {
 
 #[cfg(not(windows))]
 pub fn spawn_after_exit(_script: &str) -> Result<PathBuf> {
-    bail!("Esta operación diferida solo existe en Windows")
+    bail!(jammmoptimizer_core::tr(
+        "Esta operación diferida solo existe en Windows",
+        "This deferred operation only exists on Windows"
+    ))
 }
 
 /// Cabecera común de los scripts diferidos: espera a que termine este proceso.
@@ -109,15 +112,20 @@ pub const LINUX_RESOURCES: [&str; 3] = [
     "libvips-LICENSES.md",
     "libvips-versions.json",
 ];
-/// Documentos que ambos instaladores copian junto a la aplicación.
-pub const DOCUMENTS: [&str; 8] = [
+/// Documentos que ambos instaladores copian junto a la aplicación, en español y en inglés.
+pub const DOCUMENTS: [&str; 13] = [
     "README.md",
+    "README.en.md",
     "AGENTS.md",
+    "AGENTS.en.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "docs/agentes.md",
+    "docs/agents.en.md",
     "docs/motor-rust.md",
+    "docs/engine.en.md",
     "skills/jammmoptimizer/SKILL.md",
+    "skills/jammmoptimizer/SKILL.en.md",
     "skills/jammmoptimizer/agents/openai.yaml",
 ];
 /// Archivos propios de la instalación de Windows, además de los documentos.

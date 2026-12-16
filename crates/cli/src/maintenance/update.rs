@@ -9,7 +9,8 @@ use super::{
     spawn_after_exit, wait_for_exit_script,
 };
 use anyhow::{Context, Result, bail, ensure};
-use clap::Parser;
+use clap::{Command as ClapCommand, Parser};
+use jammmoptimizer_core::{Lang, lang, msg, tr};
 use serde_json::json;
 use std::{
     fs,
@@ -18,10 +19,7 @@ use std::{
 };
 
 #[derive(Parser)]
-#[command(
-    name = "jammm update",
-    about = "Actualiza JammmOptimizer desde GitHub Releases. Sin --yes solo informa de la versión disponible"
-)]
+#[command(name = "jammm update")]
 struct Args {
     /// Descarga e instala la versión indicada
     #[arg(long)]
@@ -37,6 +35,38 @@ struct Args {
     ai: bool,
 }
 
+fn localize(command: ClapCommand) -> ClapCommand {
+    command
+        .about(tr(
+            "Actualiza JammmOptimizer desde GitHub Releases. Sin --yes solo informa de la versión disponible",
+            "Updates JammmOptimizer from GitHub Releases. Without --yes it only reports the available version",
+        ))
+        .mut_arg("yes", |arg| {
+            arg.help(tr(
+                "Descarga e instala la versión indicada",
+                "Download and install the selected version",
+            ))
+        })
+        .mut_arg("target", |arg| {
+            arg.help(tr(
+                "Versión concreta, por ejemplo v1.6.0. Sin ella se usa la última release",
+                "A specific version, for example v1.6.0. Defaults to the latest release",
+            ))
+        })
+        .mut_arg("force", |arg| {
+            arg.help(tr(
+                "Permite reinstalar la misma versión o instalar una anterior",
+                "Allow reinstalling the same version or installing an older one",
+            ))
+        })
+        .mut_arg("ai", |arg| {
+            arg.help(tr(
+                "Un único objeto JSON en la salida estándar",
+                "A single JSON object on standard output",
+            ))
+        })
+}
+
 fn installer_name() -> &'static str {
     if cfg!(windows) {
         "install.ps1"
@@ -48,11 +78,13 @@ fn installer_name() -> &'static str {
 fn windows_script(installer: &Path, tag: &str, folder: &Path, log: &Path) -> String {
     format!(
         "{wait}$log = {log}\n\
-         \"inicio $(Get-Date -Format o)\" | Out-File -LiteralPath $log\n\
-         try {{ & {installer} -Version {tag} *>> $log; \"fin con código $LASTEXITCODE\" | Out-File -Append -LiteralPath $log }} catch {{ $_ | Out-File -Append -LiteralPath $log }}\n\
+         \"{start} $(Get-Date -Format o)\" | Out-File -LiteralPath $log\n\
+         try {{ & {installer} -Version {tag} *>> $log; \"{finish} $LASTEXITCODE\" | Out-File -Append -LiteralPath $log }} catch {{ $_ | Out-File -Append -LiteralPath $log }}\n\
          Remove-Item -LiteralPath {folder} -Recurse -Force -ErrorAction SilentlyContinue\n\
          Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\n",
         wait = wait_for_exit_script(),
+        start = tr("inicio", "start"),
+        finish = tr("fin con código", "finished with code"),
         log = ps_quote(&display(log)),
         installer = ps_quote(&display(installer)),
         tag = ps_quote(tag),
@@ -65,7 +97,10 @@ fn fetch_installer(base: &str, tag: &str) -> Result<std::path::PathBuf> {
     let folder = tempfile::Builder::new()
         .prefix("jammm-update-")
         .tempdir()
-        .context("No se pudo crear una carpeta temporal")?
+        .context(tr(
+            "No se pudo crear una carpeta temporal",
+            "Could not create a temporary folder",
+        ))?
         .keep();
     let result = (|| {
         let name = installer_name();
@@ -85,16 +120,21 @@ fn fetch_installer(base: &str, tag: &str) -> Result<std::path::PathBuf> {
 fn run(args: &Args) -> Result<Outcome> {
     ensure!(
         curl_available(),
-        "jammm update necesita curl, que no se encontró en PATH"
+        msg!(
+            "jammm update necesita curl, que no se encontró en PATH",
+            "jammm update needs curl, which was not found in PATH"
+        )
     );
     let base = releases_base()?;
     let current_text = env!("CARGO_PKG_VERSION");
-    let current = parse_version(current_text).context("Versión actual inválida")?;
+    let current = parse_version(current_text)
+        .context(tr("Versión actual inválida", "Invalid current version"))?;
     let tag = match &args.target {
         Some(version) => normalize_tag(version)?,
         None => latest_tag(&base)?,
     };
-    let target = parse_version(&tag).context("Versión de destino inválida")?;
+    let target =
+        parse_version(&tag).context(tr("Versión de destino inválida", "Invalid target version"))?;
     let newer = target > current;
     let mut json = json!({
         "schemaVersion": 1, "success": true, "command": "update",
@@ -107,8 +147,9 @@ fn run(args: &Args) -> Result<Outcome> {
         vec![line]
     };
     if !newer && !args.force {
-        let line = format!(
-            "Ya tienes la versión {current_text}. Usa --force para reinstalar o cambiar a otra."
+        let line = msg!(
+            "Ya tienes la versión {current_text}. Usa --force para reinstalar o cambiar a otra.",
+            "You already have version {current_text}. Use --force to reinstall or switch to another."
         );
         let text = say(&mut json, line);
         return Ok(Outcome {
@@ -118,14 +159,16 @@ fn run(args: &Args) -> Result<Outcome> {
         });
     }
     if !args.yes {
-        let line = format!(
-            "{} {current_text} → {}. Ejecuta jammm update --yes para instalarla.",
-            if newer {
-                "Hay una versión nueva:"
-            } else {
-                "Se instalaría:"
-            },
-            tag.trim_start_matches('v')
+        let heading = match (newer, lang()) {
+            (true, Lang::Es) => "Hay una versión nueva:",
+            (false, Lang::Es) => "Se instalaría:",
+            (true, Lang::En) => "A new version is available:",
+            (false, Lang::En) => "Would install:",
+        };
+        let target_text = tag.trim_start_matches('v');
+        let line = msg!(
+            "{heading} {current_text} → {target_text}. Ejecuta jammm update --yes para instalarla.",
+            "{heading} {current_text} → {target_text}. Run jammm update --yes to install it."
         );
         let text = say(&mut json, line);
         return Ok(Outcome {
@@ -141,9 +184,10 @@ fn run(args: &Args) -> Result<Outcome> {
         spawn_after_exit(&windows_script(&installer, &tag, &folder, &log))?;
         json["deferred"] = true.into();
         json["log"] = display(&log).into();
-        let line = format!(
-            "La actualización a {tag} termina en unos segundos, cuando este comando se cierre. Registro: {}",
-            display(&log)
+        let log_path = display(&log);
+        let line = msg!(
+            "La actualización a {tag} termina en unos segundos, cuando este comando se cierre. Registro: {log_path}",
+            "The update to {tag} finishes in a few seconds, once this command exits. Log: {log_path}"
         );
         let text = say(&mut json, line);
         return Ok(Outcome {
@@ -164,12 +208,18 @@ fn run(args: &Args) -> Result<Outcome> {
         Command::new("bash").arg(&installer).status()
     };
     let _ = fs::remove_dir_all(&folder);
-    let status = run.context("No se pudo ejecutar bash")?;
+    let status = run.context(tr("No se pudo ejecutar bash", "Could not run bash"))?;
     if !status.success() {
-        bail!("El instalador terminó con error ({status})");
+        bail!(msg!(
+            "El instalador terminó con error ({status})",
+            "The installer finished with an error ({status})"
+        ));
     }
     json["applied"] = true.into();
-    let line = format!("JammmOptimizer se actualizó a {tag}.");
+    let line = msg!(
+        "JammmOptimizer se actualizó a {tag}.",
+        "JammmOptimizer was updated to {tag}."
+    );
     let text = say(&mut json, line);
     Ok(Outcome {
         json,
@@ -179,6 +229,6 @@ fn run(args: &Args) -> Result<Outcome> {
 }
 
 pub fn main() -> ExitCode {
-    let args = Args::parse_from(std::env::args_os().skip(1));
+    let args: Args = crate::help::parse_with(std::env::args_os().skip(1), localize);
     finish(args.ai, run(&args))
 }

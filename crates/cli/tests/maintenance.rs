@@ -15,6 +15,7 @@ use tempfile::tempdir;
 
 fn jammm(home: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_jammm"));
+    command.env("JAMMM_LANG", "es");
     command.args(args).env("HOME", home);
     for (key, value) in envs {
         command.env(key, value);

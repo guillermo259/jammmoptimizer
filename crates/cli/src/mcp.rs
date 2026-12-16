@@ -1,8 +1,10 @@
 //! Servidor local MCP por stdio. Una petición JSON-RPC por línea.
 use crate::agent;
 use anyhow::{Context, Result, bail, ensure};
-use clap::Parser;
-use jammmoptimizer_core::{MAX_SAMPLE, Options, Progress, estimate, optimize_with, preview};
+use clap::{Command, Parser};
+use jammmoptimizer_core::{
+    MAX_SAMPLE, Options, Progress, estimate, msg, optimize_with, preview, tr,
+};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -64,16 +66,33 @@ fn read_requests(flags: Flags, tx: mpsc::Sender<Inbound>) {
     }
 }
 
+fn localize(command: Command) -> Command {
+    command
+        .about(tr(
+            "Servidor MCP local para JammmOptimizer (stdio)",
+            "Local MCP server for JammmOptimizer (stdio)",
+        ))
+        .mut_arg("root", |arg| {
+            arg.help(tr(
+                "Carpeta de trabajo. Las rutas de las herramientas son relativas a ella.",
+                "Working folder. Tool paths are relative to it.",
+            ))
+        })
+        .mut_arg("allow_overwrite", |arg| {
+            arg.help(tr(
+                "Permitir que el cliente solicite reemplazar resultados existentes",
+                "Allow the client to request replacing existing results",
+            ))
+        })
+}
+
 fn progress_message(token: &Value, completed: usize, total: usize, image: &str) -> Value {
     json!({"jsonrpc":"2.0","method":"notifications/progress","params":{
         "progressToken":token,"progress":completed,"total":total,"message":image}})
 }
 
 #[derive(Parser)]
-#[command(
-    name = "jammm mcp",
-    about = "Servidor MCP local para JammmOptimizer (stdio)"
-)]
+#[command(name = "jammm mcp")]
 struct Server {
     /// Carpeta de trabajo. Las rutas de las herramientas son relativas a ella.
     #[arg(long, default_value = ".")]
@@ -88,7 +107,7 @@ fn tools() -> Value {
         "type":"object","additionalProperties":false,"required":["input"],
         "properties":{
             "input":{"type":"string","minLength":1,"description":"Directory relative to server root, or . for the root"},
-            "output":{"type":"string","minLength":1,"default":"resultado","description":"Destination relative to server root"},
+            "output":{"type":"string","minLength":1,"default":tr("resultado","output"),"description":"Destination relative to server root"},
             "format":{"type":"string","enum":["webp","avif","jpeg","jpg","png"],"default":"webp"},
             "quality":{"type":"integer","minimum":1,"maximum":100,"default":75,"description":"Encoder quality. Ignored for PNG."},
             "width":{"type":"integer","minimum":1,"description":"Base width in pixels. Never enlarges."},
@@ -117,16 +136,22 @@ fn tools() -> Value {
 }
 
 fn scoped(root: &Path, path: &Path) -> Result<PathBuf> {
-    ensure!(!path.to_string_lossy().trim().is_empty(), "Ruta vacía");
+    ensure!(
+        !path.to_string_lossy().trim().is_empty(),
+        msg!("Ruta vacía", "Empty path")
+    );
     ensure!(
         path.components()
             .all(|c| matches!(c, Component::Normal(_) | Component::CurDir)),
-        "Usa rutas relativas dentro de la raíz del servidor, sin .."
+        msg!(
+            "Usa rutas relativas dentro de la raíz del servidor, sin ..",
+            "Use relative paths inside the server root, without .."
+        )
     );
     #[cfg(windows)]
     ensure!(
         !path.to_string_lossy().contains(':'),
-        "Ruta de Windows inválida"
+        msg!("Ruta de Windows inválida", "Invalid Windows path")
     );
     Ok(root.join(path))
 }
@@ -139,9 +164,21 @@ impl Server {
         token: Option<&Value>,
         cancel: &AtomicBool,
     ) -> Result<Value> {
-        ensure!(args.is_object(), "Se esperaba un objeto de argumentos");
+        ensure!(
+            args.is_object(),
+            msg!(
+                "Se esperaba un objeto de argumentos",
+                "Expected an object of arguments"
+            )
+        );
         if name == "jammm_capabilities" {
-            ensure!(args == json!({}), "La herramienta no admite argumentos");
+            ensure!(
+                args == json!({}),
+                msg!(
+                    "La herramienta no admite argumentos",
+                    "This tool takes no arguments"
+                )
+            );
             let mut data = agent::capabilities();
             data["server"] = json!({"root":self.root,"allowOverwrite":self.allow_overwrite});
             return Ok(data);
@@ -151,7 +188,10 @@ impl Server {
             None => false,
             Some(Value::String(detail)) if detail == "full" => false,
             Some(Value::String(detail)) if detail == "summary" => true,
-            _ => bail!("detail debe ser «full» o «summary»"),
+            _ => bail!(msg!(
+                "detail debe ser «full» o «summary»",
+                "detail must be «full» or «summary»"
+            )),
         };
         let sample = if name == "jammm_estimate" {
             match object.remove("sample") {
@@ -160,7 +200,12 @@ impl Server {
                     .as_u64()
                     .filter(|n| (1..=MAX_SAMPLE as u64).contains(n))
                     .map(|n| n as usize)
-                    .with_context(|| format!("sample debe ser un entero entre 1 y {MAX_SAMPLE}"))?,
+                    .with_context(|| {
+                        msg!(
+                            "sample debe ser un entero entre 1 y {MAX_SAMPLE}",
+                            "sample must be an integer from 1 to {MAX_SAMPLE}"
+                        )
+                    })?,
             }
         } else {
             5
@@ -168,7 +213,10 @@ impl Server {
         let mut options: Options = serde_json::from_value(args)?;
         ensure!(
             !options.overwrite || self.allow_overwrite,
-            "El servidor no permite sobrescrituras. Elige otro destino."
+            msg!(
+                "El servidor no permite sobrescrituras. Elige otro destino.",
+                "The server does not allow overwriting. Choose another destination."
+            )
         );
         options.input = scoped(&self.root, &options.input)?;
         options.output = scoped(&self.root, &options.output)?;
@@ -268,7 +316,13 @@ impl Server {
                     .unwrap_or_else(|e| agent::error(&format!("{e:#}")));
                 // El protocolo pide no responder a una petición cancelada.
                 if cancel.load(Ordering::Relaxed) {
-                    eprintln!("JammmOptimizer MCP · solicitud cancelada");
+                    eprintln!(
+                        "{}",
+                        msg!(
+                            "JammmOptimizer MCP · solicitud cancelada",
+                            "JammmOptimizer MCP · request cancelled"
+                        )
+                    );
                     return None;
                 }
                 respond(json!({"content":[{"type":"text","text":data.to_string()}],
@@ -280,7 +334,10 @@ impl Server {
 
     fn serve(mut self) -> Result<()> {
         self.root = std::fs::canonicalize(self.root)?;
-        ensure!(self.root.is_dir(), "La raíz debe ser una carpeta");
+        ensure!(
+            self.root.is_dir(),
+            msg!("La raíz debe ser una carpeta", "The root must be a folder")
+        );
         let flags: Flags = Arc::default();
         let (tx, rx) = mpsc::channel();
         let reader_flags = flags.clone();
@@ -312,7 +369,7 @@ fn fault(id: &Value, code: i32, message: &str) -> Value {
 }
 
 pub fn main() -> ExitCode {
-    let server = Server::parse_from(std::env::args_os().skip(1));
+    let server: Server = crate::help::parse_with(std::env::args_os().skip(1), localize);
     match server.serve() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
