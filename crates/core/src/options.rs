@@ -64,6 +64,9 @@ pub struct Options {
     pub overwrite: bool,
     pub include_generated: bool,
     pub first_frame: bool,
+    pub deduplicate: bool,
+    pub memory_limit: Option<u64>,
+    pub auto_concurrency: bool,
 }
 
 impl Default for Options {
@@ -80,6 +83,9 @@ impl Default for Options {
             overwrite: false,
             include_generated: false,
             first_frame: false,
+            deduplicate: false,
+            memory_limit: None,
+            auto_concurrency: false,
         }
     }
 }
@@ -148,6 +154,13 @@ impl Options {
             msg!(
                 "--concurrency requiere un entero positivo",
                 "--concurrency requires a positive integer"
+            )
+        );
+        ensure!(
+            self.memory_limit != Some(0),
+            msg!(
+                "El presupuesto debe ser positivo",
+                "Memory budget must be positive"
             )
         );
         let mut sizes = Vec::new();

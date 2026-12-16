@@ -619,3 +619,48 @@ fn non_utf8_is_a_row_error() {
         assert_eq!(json_output(&out)["summary"]["failed"], 1);
     }
 }
+
+#[test]
+fn unique_widths_budget_and_stratified_sampling() {
+    let tmp = setup();
+    let root = tmp.path();
+    for i in 0..10 {
+        fs::write(
+            root.join(format!("in/{i}.{}", if i % 2 == 0 { "png" } else { "jpg" })),
+            if i % 2 == 0 { PNG } else { JPEG },
+        )
+        .unwrap();
+    }
+    let mut args = vec![
+        "--ai",
+        "--sizes",
+        "480,800,1200",
+        "--deduplicate",
+        "--memory-limit",
+        "16mb",
+        "-c",
+        "auto",
+    ];
+    let out = json_output(&cli(root, &args));
+    assert_eq!(out["options"]["concurrency"], 1);
+    assert_eq!(out["variantsCreated"], 10);
+    args.extend(["--estimate", "--sample", "2"]);
+    let estimate = json_output(&cli(root, &args));
+    let e = &estimate["estimate"];
+    assert_eq!(e["variantsPlanned"], 10);
+    assert_eq!(
+        e["estimatedOptimizedBytes"],
+        out["summary"]["optimizedBytes"]
+    );
+    assert_eq!(e["sample"][0]["measurements"].as_array().unwrap().len(), 1);
+    assert_eq!(e["lowCoverage"], false);
+    let all = json_output(&cli(
+        root,
+        &["--ai", "--sizes", "480,800,1200", "-o", "all"],
+    ));
+    assert_eq!(all["variantsCreated"], 30);
+    assert_eq!(
+        all["summary"]["optimizedBytes"].as_u64().unwrap(),
+        3 * out["summary"]["optimizedBytes"].as_u64().unwrap()
+    );
+}

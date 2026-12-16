@@ -49,6 +49,14 @@ pub struct Preview {
     pub variants_planned: usize,
 }
 
+fn check_cancel(cancel: &AtomicBool) -> Result<()> {
+    ensure!(
+        !cancel.load(Ordering::Relaxed),
+        msg!("Operación cancelada", "Operation cancelled")
+    );
+    Ok(())
+}
+
 type Job = (PathBuf, Option<u64>, Result<Plan>);
 struct Batch {
     options: Options,
@@ -104,8 +112,17 @@ fn prepare(
         vips::init()?
     }
     notify(Progress::Started { total });
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(options.concurrency.min(total.max(1)))
+    let available = std::thread::available_parallelism().map_or(1, usize::from);
+    if options.auto_concurrency {
+        options.concurrency = available.min(if options.format == Format::Avif { 2 } else { 8 });
+    }
+    let mut pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(
+            options
+                .concurrency
+                .min(total.max(1))
+                .min(available.saturating_mul(2)),
+        )
         .build()?;
     let jobs = pool.install(|| {
         paths
@@ -129,6 +146,29 @@ fn prepare(
             })
             .collect::<Vec<_>>()
     });
+    // Conservative per-worker budget for decoded source and codec workspace.
+    if let Some(limit) = options.memory_limit {
+        let largest = jobs
+            .iter()
+            .filter_map(|(_, _, r)| r.as_ref().ok())
+            .map(|p| {
+                let pixels = u64::from(p.width) * u64::from(p.metadata.height);
+                if options.format == Format::Avif {
+                    64 * 1024 * 1024 + pixels * 16
+                } else {
+                    16 * 1024 * 1024 + pixels * 8
+                }
+            })
+            .max()
+            .unwrap_or(1);
+        let workers = (limit / largest).max(1) as usize;
+        if workers < pool.current_num_threads() {
+            pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(workers)
+                .build()?;
+        }
+    }
+    options.concurrency = pool.current_num_threads();
     let check = paths::check(
         &options,
         jobs.iter().flat_map(|(src, _, plan)| {
@@ -195,8 +235,12 @@ pub fn optimize_with(
                         &relative_path,
                         original_bytes.unwrap_or_default(),
                         &options,
+                        cancel,
                     )
                 });
+                if result.is_err() && cancel.load(Ordering::Relaxed) {
+                    return None;
+                }
                 let outcome = match result {
                     Ok(data) => Outcome::Success(data),
                     Err(e) => Outcome::Failure {
@@ -241,6 +285,8 @@ pub struct SampledImage {
     pub original_bytes: u64,
     pub optimized_bytes: u64,
     pub variants: usize,
+    pub measurements: Vec<Variant>,
+    pub reduction_percent: f64,
 }
 
 /// Imagen de la muestra que no se pudo codificar.
@@ -272,6 +318,7 @@ pub struct Estimate {
     pub sample_optimized_bytes: u64,
     /// Parte de los bytes originales que cubre la muestra, de 0 a 1.
     pub sample_fraction: Option<f64>,
+    pub low_coverage: bool,
     /// `true` si se codificaron todas las imágenes: el resultado coincide con el de `optimize`.
     pub exact: bool,
     pub estimated_optimized_bytes: Option<u64>,
@@ -336,51 +383,89 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
     let failed = jobs.len() - planned.len();
     let total_original_bytes: u64 = planned.iter().map(|(_, bytes, _)| bytes).sum();
     let variants_planned: usize = planned.iter().map(|(_, _, plan)| plan.targets.len()).sum();
-    let picks = pick_indices(planned.len(), sample);
+    // Group by codec, byte order of magnitude and pixel count. Give each
+    // represented group a slot before adding more samples to large groups.
+    let mut strata = std::collections::BTreeMap::new();
+    let mut keys = Vec::new();
+    for (index, (_, bytes, plan)) in planned.iter().enumerate() {
+        let pixels = u64::from(plan.width) * u64::from(plan.metadata.height);
+        let key = (
+            plan.metadata.format,
+            bytes.max(&1).ilog2() / 2,
+            pixels.ilog2() / 2,
+        );
+        keys.push(key);
+        let (indices, volume, _) = strata.entry(key).or_insert((Vec::new(), 0u64, 0usize));
+        indices.push(index);
+        *volume += bytes;
+    }
+    let mut picks = vec![];
+    if sample >= planned.len() {
+        picks.extend(0..planned.len());
+    } else {
+        for _ in 0..sample {
+            let Some((_, _, count)) = strata
+                .values_mut()
+                .filter(|(rows, _, count)| *count < rows.len())
+                .max_by_key(|(_, bytes, count)| (*count == 0, *bytes / (*count as u64 + 1)))
+            else {
+                break;
+            };
+            *count += 1;
+        }
+        for (group, _, count) in strata.values() {
+            picks.extend(
+                pick_indices(group.len(), *count)
+                    .into_iter()
+                    .map(|i| group[i]),
+            );
+        }
+        picks.sort_unstable();
+    }
     let scratch = tempfile::tempdir().context(i18n::tr(
         "No se pudo crear una carpeta temporal",
         "Could not create a temporary folder",
     ))?;
-    let extension = options.format.extension();
     let rows: Vec<std::result::Result<SampledImage, SampleError>> = pool.install(|| {
         picks
             .par_iter()
             .map(|&index| {
                 let (path, original_bytes, plan) = planned[index];
-                let source = options.input.join(path);
-                let mut optimized_bytes = 0;
-                for (variant, target) in plan.targets.iter().enumerate() {
-                    let dest = scratch
-                        .path()
-                        .join(format!("{index}-{variant}.{extension}"));
-                    let measured = vips::encode(
-                        &source,
-                        &dest,
-                        target.planned_width,
-                        options.format,
-                        options.quality,
-                    )
-                    .and_then(|_| Ok(fs::metadata(&dest)?.len()));
-                    let _ = fs::remove_file(&dest);
-                    optimized_bytes += measured.map_err(|e| SampleError {
-                        relative_path: path.clone(),
-                        error: format!("{e:#}"),
-                    })?;
-                }
+                let (_, measurements) = process::render(
+                    plan,
+                    path,
+                    original_bytes,
+                    &options,
+                    Some(scratch.path()),
+                    &AtomicBool::new(false),
+                )
+                .map_err(|e| SampleError {
+                    relative_path: path.clone(),
+                    error: format!("{e:#}"),
+                })?;
+                let optimized_bytes = measurements.iter().map(|v| v.optimized_bytes).sum();
                 Ok(SampledImage {
                     relative_path: path.clone(),
                     original_bytes,
                     optimized_bytes,
-                    variants: plan.targets.len(),
+                    variants: measurements.len(),
+                    measurements,
+                    reduction_percent: reduction(original_bytes, optimized_bytes),
                 })
             })
             .collect()
     });
     let mut sampled = vec![];
     let mut sample_errors = vec![];
-    for row in rows {
+    let mut ratios = std::collections::BTreeMap::new();
+    for (index, row) in picks.into_iter().zip(rows) {
         match row {
-            Ok(image) => sampled.push(image),
+            Ok(image) => {
+                let (input, output) = ratios.entry(keys[index]).or_insert((0u64, 0u64));
+                *input += image.original_bytes;
+                *output += image.optimized_bytes;
+                sampled.push(image);
+            }
             Err(error) => sample_errors.push(error),
         }
     }
@@ -392,9 +477,16 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
         if exact {
             sample_optimized_bytes
         } else {
-            (sample_optimized_bytes as f64 / sample_original_bytes as f64
-                * total_original_bytes as f64)
-                .round() as u64
+            strata
+                .iter()
+                .map(|(key, (_, volume, _))| {
+                    let (input, output) = ratios
+                        .get(key)
+                        .copied()
+                        .unwrap_or((sample_original_bytes, sample_optimized_bytes));
+                    (*volume as f64 * output as f64 / input as f64).round() as u64
+                })
+                .sum()
         }
     });
     Ok(Estimate {
@@ -410,6 +502,8 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
         output_conflict: conflict,
         sample_original_bytes,
         sample_optimized_bytes,
+        low_coverage: ratios.len() < strata.len()
+            || sample_original_bytes.saturating_mul(10) < total_original_bytes,
         sample_fraction: (total_original_bytes > 0)
             .then(|| sample_original_bytes as f64 / total_original_bytes as f64),
         exact,

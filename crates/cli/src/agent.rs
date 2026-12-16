@@ -20,7 +20,7 @@ pub fn capabilities() -> Value {
             "--quality":{"min":1,"max":100,"ignoredFor":["png"]},
             "--width":"Positive pixel width. No enlargement.",
             "--sizes":["480,800","0.5x,1x","1x,2x,3x"],
-            "--concurrency":"Positive integer","--output":"Destination directory",
+            "--concurrency":"Positive integer or auto","--deduplicate":"Skip repeated effective widths","--memory-limit":"Worker budget, e.g. 512mb","--output":"Destination directory",
             "--estimate":"Encode a small sample and extrapolate the savings. Writes no results and no marker",
             "--sample":{"min":1,"max":200,"default":5,"usedWith":"--estimate"},
             "--no-keep-originals":"Skip backup copies","--overwrite":"Replace existing outputs",

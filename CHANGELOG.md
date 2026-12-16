@@ -4,6 +4,10 @@
 
 Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y hacia dónde va. Las fechas usan el formato `AAAA-MM-DD`.
 
+## [1.7.0]
+
+- Reutilización de anchos, muestreo por grupos, concurrencia automática y presupuesto de memoria.
+
 ## [1.6.1]
 
 - Protección de animaciones, nombres no UTF-8, carpetas ajenas y estimaciones parciales. Mejoras de instalación y mantenimiento.

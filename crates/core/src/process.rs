@@ -73,6 +73,10 @@ pub fn prepare(relative: &Path, opts: &Options, sizes: &[Size]) -> Result<Plan> 
             Some(size.target(opts.width.unwrap_or(width))?),
         ));
     }
+    if opts.deduplicate {
+        let mut widths = std::collections::HashSet::new();
+        targets.retain(|t| widths.insert(t.planned_width));
+    }
     Ok(Plan {
         original,
         metadata,
@@ -92,24 +96,45 @@ fn stage(dest: &Path) -> Result<TempPath> {
         .into_temp_path())
 }
 
-pub fn process(plan: Plan, relative: &Path, bytes: u64, opts: &Options) -> Result<Success> {
+type Staged = Vec<(TempPath, PathBuf)>;
+
+/// Share the encoding path between estimates and delivery. TempPath owns cleanup.
+pub fn render(
+    plan: &Plan,
+    relative: &Path,
+    bytes: u64,
+    opts: &Options,
+    scratch: Option<&Path>,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<(Staged, Vec<Variant>)> {
     let src = opts.input.join(relative);
-    let mut staged = Vec::new();
-    let mut variants = vec![];
-    if let Some(original) = &plan.original {
-        let tmp = stage(original)?;
-        fs::copy(&src, &tmp)?;
-        staged.push((tmp, original.clone()));
-    }
-    for target in plan.targets {
-        let tmp = stage(&target.dest)?;
-        let (width, height) =
-            vips::encode(&src, &tmp, target.planned_width, opts.format, opts.quality)?;
-        let optimized_bytes = fs::metadata(&tmp)?.len();
+    let mut staged: Staged = vec![];
+    let mut variants: Vec<Variant> = vec![];
+    let mut widths = std::collections::HashMap::<u32, usize>::new();
+    for target in &plan.targets {
+        crate::check_cancel(cancel)?;
+        let tmp = if let Some(dir) = scratch {
+            stage(&dir.join(target.dest.file_name().unwrap()))?
+        } else {
+            stage(&target.dest)?
+        };
+        let (width, height, optimized_bytes) = if let Some(&index) =
+            widths.get(&target.planned_width)
+        {
+            let v = &variants[index];
+            if scratch.is_none() {
+                fs::copy(&staged[index].0, &tmp)?;
+            }
+            (v.width, v.height, v.optimized_bytes)
+        } else {
+            let (w, h) = vips::encode(&src, &tmp, target.planned_width, opts.format, opts.quality)?;
+            widths.insert(target.planned_width, variants.len());
+            (w, h, fs::metadata(&tmp)?.len())
+        };
         staged.push((tmp, target.dest.clone()));
         variants.push(Variant {
-            path: target.dest,
-            suffix: target.suffix,
+            path: target.dest.clone(),
+            suffix: target.suffix.clone(),
             target_width: target.width,
             width,
             height,
@@ -117,6 +142,23 @@ pub fn process(plan: Plan, relative: &Path, bytes: u64, opts: &Options) -> Resul
             optimized_bytes,
             reduction_percent: reduction(bytes, optimized_bytes),
         });
+    }
+    Ok((staged, variants))
+}
+
+pub fn process(
+    plan: Plan,
+    relative: &Path,
+    bytes: u64,
+    opts: &Options,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<Success> {
+    let (mut staged, variants) = render(&plan, relative, bytes, opts, None, cancel)?;
+    crate::check_cancel(cancel)?;
+    if let Some(original) = &plan.original {
+        let tmp = stage(original)?;
+        fs::copy(opts.input.join(relative), &tmp)?;
+        staged.push((tmp, original.clone()));
     }
     // TempPath limpia automáticamente los temporales si alguna codificación falla.
     for (tmp, dest) in staged {

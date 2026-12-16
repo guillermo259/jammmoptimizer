@@ -35,6 +35,18 @@ fn help(command: Command, id: &str, es: &'static str, en: &'static str) -> Comma
 fn settings(command: Command) -> Command {
     let command = help(
         command,
+        "deduplicate",
+        "Omite los anchos efectivos repetidos",
+        "Skip repeated effective widths",
+    );
+    let command = help(
+        command,
+        "memory_limit",
+        "Presupuesto de memoria para el paralelismo, ej. 512mb",
+        "Memory budget for parallelism, e.g. 512mb",
+    );
+    let command = help(
+        command,
         "first_frame",
         "Extrae solo el primer fotograma o página",
         "Extract only the first frame or page",
@@ -102,8 +114,8 @@ fn settings(command: Command) -> Command {
     let command = help(
         command,
         "concurrency",
-        "Máximo de imágenes en paralelo",
-        "Maximum number of images processed in parallel",
+        "Máximo de imágenes en paralelo o auto",
+        "Maximum concurrent images or auto",
     );
     let command = help(
         command,
@@ -139,8 +151,8 @@ pub fn quick(command: Command) -> Command {
             "JammmOptimizer · Optimizes the images in the current folder and its subfolders",
         ))
         .after_help(tr(
-            "Ejemplos\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./fotos --dry-run --ai\n  jammm webp ./fotos --estimate --sample 10\n  jammm mcp --root ./fotos\n\nMantenimiento\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.6.1] [--force]\n  jammm uninstall [--yes]\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales.",
-            "Examples\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./photos --dry-run --ai\n  jammm webp ./photos --estimate --sample 10\n  jammm mcp --root ./photos\n\nMaintenance\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.6.1] [--force]\n  jammm uninstall [--yes]\n\nQuality controls the encoder. Savings are measured in real bytes.",
+            "Ejemplos\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./fotos --dry-run --ai\n  jammm webp ./fotos --estimate --sample 10\n  jammm mcp --root ./fotos\n\nMantenimiento\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.7.0] [--force]\n  jammm uninstall [--yes]\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales.",
+            "Examples\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./photos --dry-run --ai\n  jammm webp ./photos --estimate --sample 10\n  jammm mcp --root ./photos\n\nMaintenance\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.7.0] [--force]\n  jammm uninstall [--yes]\n\nQuality controls the encoder. Savings are measured in real bytes.",
         ));
     let command = command.mut_arg("format", |arg| {
         arg.help(tr(

@@ -74,8 +74,12 @@ struct Settings {
     #[arg(short, long)]
     sizes: Option<String>,
     /// Máximo de imágenes en paralelo
-    #[arg(short, long, default_value_t = 5)]
-    concurrency: usize,
+    #[arg(short, long, default_value = "5")]
+    concurrency: String,
+    #[arg(long, value_parser=parse_bytes)]
+    memory_limit: Option<u64>,
+    #[arg(long)]
+    deduplicate: bool,
     /// Omitir la copia de originales
     #[arg(long)]
     no_keep_originals: bool,
@@ -90,6 +94,33 @@ struct Settings {
     /// Formato del informe
     #[arg(long, value_enum, default_value = "text")]
     report_format: Mode,
+}
+
+fn parse_bytes(value: &str) -> Result<u64, String> {
+    let value = value.to_ascii_lowercase();
+    let (digits, scale) = [
+        ("gb", 1_000_000_000),
+        ("mb", 1_000_000),
+        ("kb", 1000),
+        ("mib", 1048576),
+        ("kib", 1024),
+        ("b", 1),
+    ]
+    .into_iter()
+    .find_map(|(suffix, n)| value.strip_suffix(suffix).map(|s| (s, n)))
+    .unwrap_or((&value, 1));
+    digits
+        .parse::<u64>()
+        .ok()
+        .and_then(|v| v.checked_mul(scale))
+        .filter(|v| *v > 0)
+        .ok_or_else(|| {
+            jammmoptimizer_core::tr(
+                "Usa bytes, KB, MB o GB positivos",
+                "Use positive bytes, KB, MB or GB",
+            )
+            .to_owned()
+        })
 }
 
 fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
@@ -114,7 +145,22 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
         quality: cli.quality,
         width: cli.width,
         sizes: cli.sizes,
-        concurrency: cli.concurrency,
+        concurrency: if cli.concurrency == "auto" {
+            5
+        } else {
+            cli.concurrency
+                .parse()
+                .map_err(|_| {
+                    msg!(
+                        "Usa un entero positivo o auto",
+                        "Use a positive integer or auto"
+                    )
+                })
+                .map_err(anyhow::Error::msg)?
+        },
+        auto_concurrency: cli.concurrency == "auto",
+        memory_limit: cli.memory_limit,
+        deduplicate: cli.deduplicate,
         keep_originals: !cli.no_keep_originals,
         overwrite: cli.overwrite,
         include_generated: cli.include_generated,

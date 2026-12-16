@@ -88,6 +88,15 @@ pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
             coverage
         )
     );
+    if e.low_coverage {
+        eprintln!(
+            "{}",
+            tr(
+                "Cobertura baja. Amplía la muestra.",
+                "Low coverage. Increase the sample size."
+            )
+        );
+    }
     match e.estimated_optimized_bytes {
         Some(optimized) => println!(
             "{} → {} | {}{}",
