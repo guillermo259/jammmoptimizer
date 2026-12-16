@@ -1,14 +1,20 @@
-# Avisos de terceros
+# Avisos de terceros / Third-party notices
 
 JammmOptimizer se distribuye bajo AGPL-3.0-or-later. Este archivo reúne las atribuciones y los textos de licencia de las bibliotecas de terceros incluidas en sus paquetes. No modifica la licencia del proyecto ni sustituye los avisos originales.
 
+JammmOptimizer is distributed under AGPL-3.0-or-later. This file gathers the attributions and license texts of the third-party libraries included in its packages. It does not change the project license or replace the original notices.
+
 Se genera con `python3 scripts/third-party-notices.py` a partir de los metadatos de Cargo, las crates descargadas y los avisos de libvips. Los textos de las bibliotecas de libvips se guardan en `third_party/libvips-licenses/`.
 
-## Bibliotecas incluidas con libvips
+Generated with `python3 scripts/third-party-notices.py` from the Cargo metadata, the downloaded crates and the libvips notices. The texts of the libvips libraries are kept in `third_party/libvips-licenses/`.
+
+## Bibliotecas incluidas con libvips / Libraries bundled with libvips
 
 Los paquetes de JammmOptimizer incluyen libvips 8.15.3 y las bibliotecas siguientes. La lista y las condiciones proceden de los avisos de `@img/sharp-libvips-linux-x64` y `@img/sharp-win32-x64`; las versiones proceden de `libvips-versions.json`.
 
-| Biblioteca | Versión | Licencia declarada |
+The JammmOptimizer packages include libvips 8.15.3 and the libraries below. The list and the terms come from the notices of `@img/sharp-libvips-linux-x64` and `@img/sharp-win32-x64`; the versions come from `libvips-versions.json`.
+
+| Biblioteca / Library | Versión / Version | Licencia declarada / Declared license |
 |---|---|---|
 | aom | 3.9.1 | BSD 2-Clause + [Alliance for Open Media Patent License 1.0](https://aomedia.org/license/patent-license/) |
 | cairo | 1.18.0 | Mozilla Public License 2.0 |
@@ -41,6 +47,8 @@ Los paquetes de JammmOptimizer incluyen libvips 8.15.3 y las bibliotecas siguien
 | zlib-ng | 2.2.1 | [zlib Licence](https://github.com/zlib-ng/zlib-ng/blob/develop/LICENSE.md) |
 
 Nota de upstream: el uso de bibliotecas bajo LGPLv3 se realiza a través de la cláusula «cualquier versión posterior» de LGPLv2 o LGPLv2.1. Los textos completos se reproducen a continuación.
+
+Upstream note: libraries under LGPLv3 are used through the "any later version" clause of LGPLv2 or LGPLv2.1. The full texts are reproduced below.
 
 <details>
 <summary>aom 3.9.1 · BSD 2-Clause + [Alliance for Open Media Patent License 1.0](https://aomedia.org/license/patent-license/)</summary>
@@ -5792,11 +5800,13 @@ freely, subject to the following restrictions:
 
 </details>
 
-## Dependencias de Rust
+## Dependencias de Rust / Rust dependencies
 
 Se incluyen las dependencias normales usadas por los destinos `x86_64-unknown-linux-gnu` y `x86_64-pc-windows-gnu`, con los textos de licencia que distribuye cada crate.
 
-| Crate | Versión | Licencia declarada |
+The normal dependencies used by the `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-gnu` targets are included, with the license texts each crate ships.
+
+| Crate | Versión / Version | Licencia declarada / Declared license |
 |---|---|---|
 | anstream | 1.0.1 | MIT OR Apache-2.0 |
 | anstyle | 1.0.15 | MIT OR Apache-2.0 |
@@ -5854,7 +5864,7 @@ Se incluyen las dependencias normales usadas por los destinos `x86_64-unknown-li
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 |
 | zmij | 1.0.23 | MIT |
 
-Origen: <https://github.com/rust-cli/anstyle.git> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rust-cli/anstyle.git> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>anstream 1.0.1</summary>
@@ -6091,7 +6101,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rust-cli/anstyle.git> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rust-cli/anstyle.git> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>anstyle 1.0.15</summary>
@@ -6328,7 +6338,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rust-cli/anstyle.git> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rust-cli/anstyle.git> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>anstyle-parse 1.0.1</summary>
@@ -6565,7 +6575,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rust-cli/anstyle.git> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rust-cli/anstyle.git> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>anstyle-query 1.1.6</summary>
@@ -6802,7 +6812,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rust-cli/anstyle.git> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rust-cli/anstyle.git> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>anstyle-wincon 3.0.12</summary>
@@ -7039,7 +7049,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/dtolnay/anyhow> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/dtolnay/anyhow> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>anyhow 1.0.105</summary>
@@ -7255,7 +7265,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/bitflags/bitflags> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/bitflags/bitflags> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>bitflags 2.13.2</summary>
@@ -7498,7 +7508,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rust-lang/cfg-if> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rust-lang/cfg-if> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>cfg-if 1.0.5</summary>
@@ -7741,7 +7751,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/clap-rs/clap> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/clap-rs/clap> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>clap 4.6.10</summary>
@@ -7978,7 +7988,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/clap-rs/clap> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/clap-rs/clap> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>clap_builder 4.6.10</summary>
@@ -8215,7 +8225,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/clap-rs/clap> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/clap-rs/clap> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>clap_derive 4.6.9</summary>
@@ -8452,7 +8462,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/clap-rs/clap> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/clap-rs/clap> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>clap_lex 1.1.2</summary>
@@ -8689,7 +8699,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rust-cli/anstyle.git> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rust-cli/anstyle.git> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>colorchoice 1.0.6</summary>
@@ -8926,7 +8936,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/crossbeam-rs/crossbeam> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/crossbeam-rs/crossbeam> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>crossbeam-deque 0.8.8</summary>
@@ -9171,7 +9181,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/crossbeam-rs/crossbeam> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/crossbeam-rs/crossbeam> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>crossbeam-epoch 0.9.21</summary>
@@ -9416,7 +9426,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/crossbeam-rs/crossbeam> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/crossbeam-rs/crossbeam> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>crossbeam-utils 0.8.23</summary>
@@ -9661,7 +9671,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/BurntSushi/rust-csv> · Licencia declarada: Unlicense/MIT.
+Origen / Source: <https://github.com/BurntSushi/rust-csv> · Licencia declarada / Declared license: Unlicense/MIT.
 
 <details>
 <summary>csv 1.4.0</summary>
@@ -9731,7 +9741,7 @@ For more information, please refer to <http://unlicense.org/>
 
 </details>
 
-Origen: <https://github.com/BurntSushi/rust-csv> · Licencia declarada: Unlicense/MIT.
+Origen / Source: <https://github.com/BurntSushi/rust-csv> · Licencia declarada / Declared license: Unlicense/MIT.
 
 <details>
 <summary>csv-core 0.1.13</summary>
@@ -9801,7 +9811,7 @@ For more information, please refer to <http://unlicense.org/>
 
 </details>
 
-Origen: <https://github.com/rayon-rs/either> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rayon-rs/either> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>either 1.19.0</summary>
@@ -10044,7 +10054,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/smol-rs/fastrand> · Licencia declarada: Apache-2.0 OR MIT.
+Origen / Source: <https://github.com/smol-rs/fastrand> · Licencia declarada / Declared license: Apache-2.0 OR MIT.
 
 <details>
 <summary>fastrand 2.5.0</summary>
@@ -10285,7 +10295,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rust-random/getrandom> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rust-random/getrandom> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>getrandom 0.4.4</summary>
@@ -10529,7 +10539,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/withoutboats/heck> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/withoutboats/heck> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>heck 0.5.0</summary>
@@ -10772,7 +10782,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/polyfill-rs/is_terminal_polyfill> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/polyfill-rs/is_terminal_polyfill> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>is_terminal_polyfill 1.70.2</summary>
@@ -11009,7 +11019,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/dtolnay/itoa> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/dtolnay/itoa> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>itoa 1.0.19</summary>
@@ -11225,7 +11235,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rust-lang/libc> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rust-lang/libc> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>libc 0.2.191</summary>
@@ -11443,7 +11453,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/nagisa/rust_libloading/> · Licencia declarada: ISC.
+Origen / Source: <https://github.com/nagisa/rust_libloading/> · Licencia declarada / Declared license: ISC.
 
 <details>
 <summary>libloading 0.8.9</summary>
@@ -11467,7 +11477,7 @@ THIS SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/sunfishcode/linux-raw-sys> · Licencia declarada: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
+Origen / Source: <https://github.com/sunfishcode/linux-raw-sys> · Licencia declarada / Declared license: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
 
 <details>
 <summary>linux-raw-sys 0.12.1</summary>
@@ -11932,7 +11942,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/BurntSushi/memchr> · Licencia declarada: Unlicense OR MIT.
+Origen / Source: <https://github.com/BurntSushi/memchr> · Licencia declarada / Declared license: Unlicense OR MIT.
 
 <details>
 <summary>memchr 2.8.4</summary>
@@ -12002,7 +12012,7 @@ For more information, please refer to <http://unlicense.org/>
 
 </details>
 
-Origen: <https://github.com/matklad/once_cell> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/matklad/once_cell> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>once_cell 1.21.4</summary>
@@ -12243,7 +12253,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/polyfill-rs/once_cell_polyfill> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/polyfill-rs/once_cell_polyfill> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>once_cell_polyfill 1.70.2</summary>
@@ -12480,7 +12490,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/dtolnay/proc-macro2> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/dtolnay/proc-macro2> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>proc-macro2 1.0.107</summary>
@@ -12696,7 +12706,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/dtolnay/quote> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/dtolnay/quote> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>quote 1.0.47</summary>
@@ -12912,7 +12922,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rayon-rs/rayon> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rayon-rs/rayon> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>rayon 1.12.0</summary>
@@ -13155,7 +13165,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rayon-rs/rayon> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/rayon-rs/rayon> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>rayon-core 1.13.0</summary>
@@ -13398,7 +13408,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/bytecodealliance/rustix> · Licencia declarada: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
+Origen / Source: <https://github.com/bytecodealliance/rustix> · Licencia declarada / Declared license: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT.
 
 <details>
 <summary>rustix 1.1.6</summary>
@@ -13863,7 +13873,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/dtolnay/ryu> · Licencia declarada: Apache-2.0 OR BSL-1.0.
+Origen / Source: <https://github.com/dtolnay/ryu> · Licencia declarada / Declared license: Apache-2.0 OR BSL-1.0.
 
 <details>
 <summary>ryu 1.0.23</summary>
@@ -14079,7 +14089,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/BurntSushi/same-file> · Licencia declarada: Unlicense/MIT.
+Origen / Source: <https://github.com/BurntSushi/same-file> · Licencia declarada / Declared license: Unlicense/MIT.
 
 <details>
 <summary>same-file 1.0.6</summary>
@@ -14149,7 +14159,7 @@ For more information, please refer to <http://unlicense.org/>
 
 </details>
 
-Origen: <https://github.com/serde-rs/serde> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/serde-rs/serde> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>serde 1.0.230</summary>
@@ -14365,7 +14375,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/serde-rs/serde> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/serde-rs/serde> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>serde_core 1.0.230</summary>
@@ -14581,7 +14591,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/serde-rs/serde> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/serde-rs/serde> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>serde_derive 1.0.230</summary>
@@ -14797,7 +14807,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/serde-rs/json> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/serde-rs/json> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>serde_json 1.0.157</summary>
@@ -15013,7 +15023,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/rapidfuzz/strsim-rs> · Licencia declarada: MIT.
+Origen / Source: <https://github.com/rapidfuzz/strsim-rs> · Licencia declarada / Declared license: MIT.
 
 <details>
 <summary>strsim 0.11.1</summary>
@@ -15048,7 +15058,7 @@ SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/dtolnay/syn> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/dtolnay/syn> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>syn 3.0.10</summary>
@@ -15264,7 +15274,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/Stebalien/tempfile> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/Stebalien/tempfile> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>tempfile 3.27.0</summary>
@@ -15507,7 +15517,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/Lokathor/tinyvec> · Licencia declarada: Zlib OR Apache-2.0 OR MIT.
+Origen / Source: <https://github.com/Lokathor/tinyvec> · Licencia declarada / Declared license: Zlib OR Apache-2.0 OR MIT.
 
 <details>
 <summary>tinyvec 1.13.3</summary>
@@ -15747,7 +15757,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 </details>
 
-Origen: <https://github.com/dtolnay/unicode-ident> · Licencia declarada: (MIT OR Apache-2.0) AND Unicode-3.0.
+Origen / Source: <https://github.com/dtolnay/unicode-ident> · Licencia declarada / Declared license: (MIT OR Apache-2.0) AND Unicode-3.0.
 
 <details>
 <summary>unicode-ident 1.0.27</summary>
@@ -16007,7 +16017,7 @@ authorization of the copyright holder.
 
 </details>
 
-Origen: <https://github.com/unicode-rs/unicode-normalization> · Licencia declarada: (MIT OR Apache-2.0) AND Unicode-3.0.
+Origen / Source: <https://github.com/unicode-rs/unicode-normalization> · Licencia declarada / Declared license: (MIT OR Apache-2.0) AND Unicode-3.0.
 
 <details>
 <summary>unicode-normalization 0.1.26</summary>
@@ -16294,7 +16304,7 @@ authorization of the copyright holder.
 
 </details>
 
-Origen: <https://github.com/alacritty/vte> · Licencia declarada: Apache-2.0 OR MIT.
+Origen / Source: <https://github.com/alacritty/vte> · Licencia declarada / Declared license: Apache-2.0 OR MIT.
 
 <details>
 <summary>utf8parse 0.2.2</summary>
@@ -16512,7 +16522,7 @@ DEALINGS IN THE SOFTWARE.
 
 </details>
 
-Origen: <https://github.com/BurntSushi/walkdir> · Licencia declarada: Unlicense/MIT.
+Origen / Source: <https://github.com/BurntSushi/walkdir> · Licencia declarada / Declared license: Unlicense/MIT.
 
 <details>
 <summary>walkdir 2.5.1</summary>
@@ -16582,7 +16592,7 @@ For more information, please refer to <http://unlicense.org/>
 
 </details>
 
-Origen: <https://github.com/BurntSushi/winapi-util> · Licencia declarada: Unlicense OR MIT.
+Origen / Source: <https://github.com/BurntSushi/winapi-util> · Licencia declarada / Declared license: Unlicense OR MIT.
 
 <details>
 <summary>winapi-util 0.1.11</summary>
@@ -16652,7 +16662,7 @@ For more information, please refer to <http://unlicense.org/>
 
 </details>
 
-Origen: <https://github.com/microsoft/windows-rs> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/microsoft/windows-rs> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>windows-link 0.101.0</summary>
@@ -16891,7 +16901,7 @@ Origen: <https://github.com/microsoft/windows-rs> · Licencia declarada: MIT OR 
 
 </details>
 
-Origen: <https://github.com/microsoft/windows-rs> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/microsoft/windows-rs> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>windows-link 0.2.1</summary>
@@ -17130,7 +17140,7 @@ Origen: <https://github.com/microsoft/windows-rs> · Licencia declarada: MIT OR 
 
 </details>
 
-Origen: <https://github.com/microsoft/windows-rs> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/microsoft/windows-rs> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>windows-sys 0.101.0</summary>
@@ -17369,7 +17379,7 @@ Origen: <https://github.com/microsoft/windows-rs> · Licencia declarada: MIT OR 
 
 </details>
 
-Origen: <https://github.com/microsoft/windows-rs> · Licencia declarada: MIT OR Apache-2.0.
+Origen / Source: <https://github.com/microsoft/windows-rs> · Licencia declarada / Declared license: MIT OR Apache-2.0.
 
 <details>
 <summary>windows-sys 0.61.2</summary>
@@ -17608,7 +17618,7 @@ Origen: <https://github.com/microsoft/windows-rs> · Licencia declarada: MIT OR 
 
 </details>
 
-Origen: <https://github.com/dtolnay/zmij> · Licencia declarada: MIT.
+Origen / Source: <https://github.com/dtolnay/zmij> · Licencia declarada / Declared license: MIT.
 
 <details>
 <summary>zmij 1.0.23</summary>

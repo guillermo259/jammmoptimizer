@@ -23,7 +23,7 @@
     <a href="https://github.com/guillermo259/jammmoptimizer/releases/latest"><strong>Download the latest release »</strong></a>
     <br />
     <br />
-    <a href="CHANGELOG.md">Changelog</a>
+    <a href="CHANGELOG.en.md">Changelog</a>
     &middot;
     <a href="https://github.com/guillermo259/jammmoptimizer/issues/new?labels=bug">Report a bug</a>
     &middot;
@@ -140,13 +140,13 @@ cd "$HOME/Trip photos"
 jammm webp -q 75 --sizes 480,800
 ```
 
-The command generates WebP at quality 75 with two maximum widths, 480 and 800 px. The results go to `resultado/optimized/`, and copies of your originals go to `resultado/originals/`. Your original files are not modified.
+The command generates WebP at quality 75 with two maximum widths, 480 and 800 px. The results go to `output/optimized/`, and copies of your originals go to `output/originals/`. If your machine is in Spanish, that folder is called `resultado/` (see [Language](#language)). Your original files are not modified.
 
 ```text
 Trip photos/
 ├── cover.jpg
 ├── beach/sunset.png
-└── resultado/
+└── output/
     ├── originals/
     │   ├── cover.jpg
     │   └── beach/sunset.png
@@ -158,7 +158,7 @@ Trip photos/
             └── sunset-800w.webp
 ```
 
-Each report line shows the variant, its dimensions and the measured savings. `reducción 65.8%` compares the bytes of the original with those of the generated file. Quality is not a percentage of visual loss. If you request a width larger than the original image, the report marks it as `sin ampliar` (not enlarged). The CLI messages are currently in Spanish.
+Each report line shows the variant, its dimensions and the measured savings. `reduction 65.8%` compares the bytes of the original with those of the generated file. Quality is not a percentage of visual loss. If you request a width larger than the original image, the report marks it as `not enlarged`.
 
 ### How it works
 
@@ -181,7 +181,7 @@ jammm [format] [folder] [options]
 | `-q`, `--quality` | Encoder quality, from 1 to 100. Ignored for PNG. | `75` |
 | `-s`, `--sizes` | Widths (`480,800`) or scales (`1x,2x`) | One version per image |
 | `-w`, `--width` | Base width for scales | Original width |
-| `-o`, `--output` | Results folder | `./resultado` |
+| `-o`, `--output` | Results folder | `./output` (`./resultado` in Spanish) |
 | `-c`, `--concurrency` | Images processed in parallel | `5` |
 | `--no-keep-originals` | Do not copy the originals | Originals are copied |
 | `--overwrite` | Replace target files | Existing files are protected |
@@ -193,6 +193,17 @@ jammm [format] [folder] [options]
 | `--ai` | JSON output for agents, including errors | Off |
 
 For the full list, run `jammm --help`.
+
+### Language
+
+Messages come out in Spanish or English depending on your machine language, with nothing to configure. `jammm` looks, in this order, at `JAMMM_LANG`, `LC_ALL`, `LC_MESSAGES` and `LANG`, and on Windows at the user language. If the value starts with `es` it uses Spanish. Any other value, or no configuration, gives English.
+
+```bash
+JAMMM_LANG=en jammm --help   # force English
+JAMMM_LANG=es jammm --help   # force Spanish
+```
+
+This changes the help, reports, errors and the default results folder (`./output` or `./resultado`). It does not change JSON keys, the MCP schema, CSV headers or the `optimized/` and `originals/` names. The installers follow the same rule. If you write scripts, pass `-o` and set `JAMMM_LANG` to always get the same result.
 
 ### Formats
 
@@ -219,7 +230,7 @@ For an agent, `jammm --capabilities` describes formats and options in JSON, and 
 }
 ```
 
-The server offers `jammm_capabilities`, `jammm_plan`, `jammm_estimate` and `jammm_optimize`. With `"detail": "summary"` you receive only the summary for large batches. `jammm_estimate` calculates the savings by encoding a sample and writes nothing. `jammm_optimize` sends `notifications/progress` when the request carries `_meta.progressToken`, and stops between images on `notifications/cancelled`. See the [agent and MCP guide](docs/agentes.md), the [Codex skill](skills/jammmoptimizer/SKILL.md) and the [agent instructions](AGENTS.md). The guide is written in Spanish.
+The server offers `jammm_capabilities`, `jammm_plan`, `jammm_estimate` and `jammm_optimize`. With `"detail": "summary"` you receive only the summary for large batches. `jammm_estimate` calculates the savings by encoding a sample and writes nothing. `jammm_optimize` sends `notifications/progress` when the request carries `_meta.progressToken`, and stops between images on `notifications/cancelled`. See the [agent and MCP guide](docs/agents.en.md), the [Codex skill](skills/jammmoptimizer/SKILL.en.md) and the [agent instructions](AGENTS.en.md). Each one also has a Spanish version.
 
 ### Troubleshooting
 
@@ -231,6 +242,8 @@ The server offers `jammm_capabilities`, `jammm_plan`, `jammm_estimate` and `jamm
 | Destination collision | Two files such as `logo.jpg` and `logo.png` produce the same `logo.webp`. Rename one or move them into subfolders. |
 | Earlier results are processed | Since 1.3.0, marked folders are skipped. To include them, use `--include-generated`. |
 | High memory use | Use `-c 2` or `-c 1`. |
+| The results folder is called `output`, not `resultado` (or the other way round) | The default name follows the machine language. Pass `-o output` or set `JAMMM_LANG=en`. |
+| Messages come out in the other language | Set `JAMMM_LANG=es` or `JAMMM_LANG=en`. |
 
 The input and output must be different folders. The exit code is `0` if the process finishes correctly and `1` if an image fails or the batch is interrupted.
 
@@ -238,7 +251,7 @@ The input and output must be different folders. The exit code is `0` if the proc
 
 ## Roadmap
 
-See [CHANGELOG.md](CHANGELOG.md) for the full history.
+See [CHANGELOG.en.md](CHANGELOG.en.md) for the full history.
 
 - [x] Marker to avoid reprocessing earlier results
 - [x] `jammm doctor` command
@@ -249,6 +262,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full history.
 - [x] `jammm update` and `jammm uninstall` commands
 - [x] Progress and cancellation in MCP
 - [x] Compression estimate for agents (`--estimate`, `jammm_estimate`)
+- [x] Interface and documentation in Spanish and English following the machine language
 - [ ] Desktop interface with Tauri
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

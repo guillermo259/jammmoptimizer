@@ -140,7 +140,7 @@ cd "$HOME/Fotos del viaje"
 jammm webp -q 75 --sizes 480,800
 ```
 
-El comando genera WebP de calidad 75 con dos anchos máximos, 480 y 800 px. Los resultados quedan en `resultado/optimized/`, y las copias de tus originales en `resultado/originals/`. Tus archivos originales no se modifican.
+El comando genera WebP de calidad 75 con dos anchos máximos, 480 y 800 px. Los resultados quedan en `resultado/optimized/`, y las copias de tus originales en `resultado/originals/`. Si tu máquina está en inglés, esa carpeta se llama `output/` (consulta [Idioma](#idioma)). Tus archivos originales no se modifican.
 
 ```text
 Fotos del viaje/
@@ -181,7 +181,7 @@ jammm [formato] [carpeta] [opciones]
 | `-q`, `--quality` | Calidad del codificador, de 1 a 100. Se ignora en PNG. | `75` |
 | `-s`, `--sizes` | Anchos (`480,800`) o escalas (`1x,2x`) | Una versión por imagen |
 | `-w`, `--width` | Ancho base para las escalas | Ancho original |
-| `-o`, `--output` | Carpeta de resultados | `./resultado` |
+| `-o`, `--output` | Carpeta de resultados | `./resultado` (`./output` en inglés) |
 | `-c`, `--concurrency` | Imágenes en paralelo | `5` |
 | `--no-keep-originals` | No copia los originales | Se copian |
 | `--overwrite` | Reemplaza los archivos de destino | Se protegen |
@@ -193,6 +193,17 @@ jammm [formato] [carpeta] [opciones]
 | `--ai` | Salida JSON para agentes, también en errores | Desactivado |
 
 Para la lista completa, ejecuta `jammm --help`.
+
+### Idioma
+
+Los mensajes salen en español o en inglés según el idioma de tu máquina, sin que tengas que configurar nada. `jammm` mira, en este orden, `JAMMM_LANG`, `LC_ALL`, `LC_MESSAGES` y `LANG`, y en Windows el idioma del usuario. Si el valor empieza por `es` usa español. Con cualquier otro, o sin configuración, usa inglés.
+
+```bash
+JAMMM_LANG=en jammm --help   # fuerza inglés
+JAMMM_LANG=es jammm --help   # fuerza español
+```
+
+Cambian la ayuda, los informes, los errores y la carpeta de resultados predeterminada (`./resultado` o `./output`). No cambian las claves del JSON, el esquema MCP, los encabezados del CSV ni los nombres `optimized/` y `originals/`. Los instaladores siguen la misma regla. Si escribes scripts, indica `-o` y fija `JAMMM_LANG` para obtener siempre el mismo resultado.
 
 ### Formatos
 
@@ -219,7 +230,7 @@ Para un agente, `jammm --capabilities` describe formatos y opciones en JSON, y `
 }
 ```
 
-El servidor ofrece `jammm_capabilities`, `jammm_plan`, `jammm_estimate` y `jammm_optimize`. Con `"detail": "summary"` recibes solo el resumen en lotes grandes. `jammm_estimate` calcula el ahorro codificando una muestra, sin escribir nada. `jammm_optimize` envía `notifications/progress` si la petición lleva `_meta.progressToken`, y se detiene entre imágenes al recibir `notifications/cancelled`. Consulta la [guía de agentes y MCP](docs/agentes.md), la [Skill para Codex](skills/jammmoptimizer/SKILL.md) y las [instrucciones para agentes](AGENTS.md).
+El servidor ofrece `jammm_capabilities`, `jammm_plan`, `jammm_estimate` y `jammm_optimize`. Con `"detail": "summary"` recibes solo el resumen en lotes grandes. `jammm_estimate` calcula el ahorro codificando una muestra, sin escribir nada. `jammm_optimize` envía `notifications/progress` si la petición lleva `_meta.progressToken`, y se detiene entre imágenes al recibir `notifications/cancelled`. Consulta la [guía de agentes y MCP](docs/agentes.md), la [Skill para Codex](skills/jammmoptimizer/SKILL.md) y las [instrucciones para agentes](AGENTS.md). Hay versión en inglés de cada una: [guía](docs/agents.en.md), [Skill](skills/jammmoptimizer/SKILL.en.md) y [instrucciones](AGENTS.en.md).
 
 ### Solución de problemas
 
@@ -231,6 +242,8 @@ El servidor ofrece `jammm_capabilities`, `jammm_plan`, `jammm_estimate` y `jammm
 | Colisión de destinos | Dos archivos como `logo.jpg` y `logo.png` producen el mismo `logo.webp`. Renombra uno o sepáralos en subcarpetas. |
 | Se procesan resultados anteriores | Desde la 1.3.0 se omiten las carpetas marcadas. Para incluirlas, usa `--include-generated`. |
 | Consumo alto de memoria | Usa `-c 2` o `-c 1`. |
+| La carpeta de resultados se llama `output` y no `resultado` (o al revés) | El nombre predeterminado sigue el idioma de la máquina. Indica `-o resultado` o fija `JAMMM_LANG=es`. |
+| Los mensajes salen en otro idioma | Define `JAMMM_LANG=es` o `JAMMM_LANG=en`. |
 
 La entrada y la salida deben ser carpetas distintas. El código de salida es `0` si el proceso termina bien y `1` si falla una imagen o se interrumpe el lote.
 
@@ -249,6 +262,7 @@ Consulta [CHANGELOG.md](CHANGELOG.md) para el historial completo.
 - [x] Comandos `jammm update` y `jammm uninstall`
 - [x] Progreso y cancelación en MCP
 - [x] Estimación de compresión para agentes (`--estimate`, `jammm_estimate`)
+- [x] Interfaz y documentación en español e inglés según el idioma de la máquina
 - [ ] Interfaz de escritorio con Tauri
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>

@@ -1,5 +1,7 @@
 # Motor de JammmOptimizer
 
+[English](engine.en.md)
+
 El paquete [jammmoptimizer-core](../crates/core/src/lib.rs) acepta opciones, procesa imágenes y devuelve resultados. La [CLI](../crates/cli/src/lib.rs) se ocupa de Clap, el formato del informe y el código de salida. El motor se puede importar en una aplicación Rust sin incluir la CLI.
 
 ## Integración con una aplicación de escritorio
@@ -38,7 +40,11 @@ El frontend puede enviar un objeto JSON que Serde deserializa como `Options`. El
 }
 ```
 
-Los campos omitidos adoptan los [valores predeterminados](../crates/core/src/options.rs). La entrada es obligatoria. `Options::validate()` valida y normaliza las variantes sin leer archivos. La CLI también delega esa validación al motor. Para PNG, `effective_quality()` devuelve `None`.
+Los campos omitidos adoptan los [valores predeterminados](../crates/core/src/options.rs). La carpeta de resultados predeterminada sigue el idioma activo: `./resultado` en español y `./output` en inglés. La entrada es obligatoria. `Options::validate()` valida y normaliza las variantes sin leer archivos. La CLI también delega esa validación al motor. Para PNG, `effective_quality()` devuelve `None`.
+
+### Idioma
+
+Los errores del motor son texto para personas y salen en español o en inglés. El idioma se decide una vez por proceso con `jammmoptimizer_core::lang()`: primero `JAMMM_LANG` (`es` o `en`), luego la primera variable no vacía entre `LC_ALL`, `LC_MESSAGES` y `LANG`, después el idioma del usuario en Windows y, si nada aplica, inglés. Una aplicación que incrusta el motor puede fijar el idioma antes de la primera llamada definiendo `JAMMM_LANG` en el proceso. Los textos nuevos usan `msg!("español", "english")` o `tr("español", "english")`. Las claves de `Options`, `Report` y `Progress` no se traducen.
 
 ### Progreso y errores
 

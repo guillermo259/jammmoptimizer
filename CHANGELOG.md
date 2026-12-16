@@ -1,6 +1,27 @@
 # Changelog y hoja de ruta
 
+[English](CHANGELOG.en.md)
+
 Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y hacia dónde va. Las fechas usan el formato `AAAA-MM-DD`.
+
+## [1.6.0] - 2026-12-16
+
+### Añadido
+
+- Idioma automático: la CLI, el servidor MCP y los instaladores escriben los textos para personas en español o en inglés según el idioma de la máquina. Se decide con `JAMMM_LANG` (`es` o `en`), después `LC_ALL`, `LC_MESSAGES` y `LANG`, en Windows con el idioma del usuario, y si nada aplica con inglés. No hay que configurar nada.
+- Cambian la ayuda de `--help` y de cada comando, los informes de texto, los errores, `error.message` y `message` del JSON, las descripciones del servidor MCP y los mensajes de `install.sh` e `install.ps1`.
+- Documentación en los dos idiomas: `README.en.md`, `AGENTS.en.md`, `docs/agents.en.md`, `docs/engine.en.md`, `skills/jammmoptimizer/SKILL.en.md` y `CHANGELOG.en.md`. Los instaladores copian las versiones en inglés junto a las españolas.
+- Pruebas del idioma: la regla de decisión, la ayuda completa de cada comando en inglés y en español, los informes, los errores, el JSON y el servidor MCP.
+
+### Cambiado
+
+- La carpeta de resultados predeterminada sigue el idioma: `./resultado` en español y `./output` en inglés. Indica `-o` para fijarla. Las claves del JSON, el esquema MCP, los encabezados del CSV y los nombres `optimized/` y `originals/` no cambian, así que los lotes y scripts existentes siguen funcionando.
+- La ayuda de clap se construye al ejecutar para poder cambiar de idioma. Los textos integrados de clap, como `Usage:` o `Print help`, siguen en inglés.
+- Las pruebas que comprueban textos fijan `JAMMM_LANG=es`.
+
+### Nota de actualización
+
+Quien tenga la máquina en inglés verá ahora los mensajes en inglés y los resultados en `./output`. Si un script depende de `./resultado` o de textos en español, define `JAMMM_LANG=es` o pasa `-o resultado`.
 
 ## [1.5.1] - 2026-12-16
 

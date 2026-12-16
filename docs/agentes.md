@@ -1,5 +1,7 @@
 # Usar JammmOptimizer con agentes de IA
 
+[English](agents.en.md)
+
 Si el agente tiene acceso a una terminal, puede ejecutar `jammm` y leer un único objeto JSON. Si el cliente admite MCP por entrada y salida estándar, puede iniciar el servidor local y descubrir las herramientas. Ambas rutas usan el motor Rust y trabajan con archivos locales.
 
 ## Desde una terminal
@@ -11,7 +13,7 @@ jammm webp ./fotos -o ./web -q 75 --sizes 480,800 --dry-run --ai
 jammm webp ./fotos -o ./web -q 75 --sizes 480,800 --ai
 ```
 
-El tercer comando lee las cabeceras de las imágenes y revisa rutas y colisiones sin crear archivos. El cuarto ejecuta la conversión. Usa rutas explícitas para delimitar el trabajo. Si omites la entrada, la CLI recorre la carpeta actual y sus subcarpetas. La salida predeterminada es `./resultado` respecto de la terminal.
+El tercer comando lee las cabeceras de las imágenes y revisa rutas y colisiones sin crear archivos. El cuarto ejecuta la conversión. Usa rutas explícitas para delimitar el trabajo. Si omites la entrada, la CLI recorre la carpeta actual y sus subcarpetas. La salida predeterminada es `./resultado` en español y `./output` en inglés, respecto de la terminal (consulta [Idioma de los mensajes](#idioma-de-los-mensajes)).
 
 | Opción | Comportamiento |
 |---|---|
@@ -36,6 +38,17 @@ Para comprobar la instalación sin modificar archivos, ejecuta `jammm doctor --a
 | `jammm uninstall` | Lista en `remove`, `removeLinks` y `keep` lo que quitaría y lo que conservaría | Elimina únicamente lo que instalaron los scripts de instalación |
 
 `update --version vX.Y.Z` fija la versión. Con una versión igual o anterior hace falta `--force`. En Windows el resultado trae `deferred: true`: el trabajo termina cuando el comando se cierra, y `update` indica el archivo de registro en `log`. `update` necesita `curl`. `JAMMM_RELEASES_URL` cambia el origen de las releases y solo admite `https`, salvo en localhost.
+
+### Idioma de los mensajes
+
+La CLI y el servidor MCP escriben los textos para personas en español o en inglés. El idioma se decide en este orden:
+
+1. `JAMMM_LANG=es` o `JAMMM_LANG=en`, que manda sobre todo lo demás.
+2. La primera variable no vacía entre `LC_ALL`, `LC_MESSAGES` y `LANG`. Si empieza por `es` se usa español. Con cualquier otro valor, incluido `C`, inglés.
+3. En Windows, el idioma del usuario.
+4. Inglés.
+
+Cambian la ayuda de `--help`, los informes de texto, los mensajes de error, `error.message` y `message` del JSON, las descripciones del servidor y la carpeta de resultados predeterminada. **No cambian** las claves del JSON, el esquema MCP, los encabezados del CSV ni los nombres `optimized/` y `originals/`. Un agente que necesite el mismo texto en cualquier máquina debe ejecutar con `JAMMM_LANG=en` (o `es`). En MCP, defínelo en el entorno del servidor. Si dependes de la carpeta de resultados, indica `-o` o `output` explícitamente.
 
 ### Interpretar los resultados
 
