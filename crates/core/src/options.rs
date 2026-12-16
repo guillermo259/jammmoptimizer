@@ -1,3 +1,4 @@
+use crate::{i18n::default_output, msg};
 use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, path::PathBuf, str::FromStr};
@@ -39,7 +40,12 @@ impl FromStr for Format {
             "avif" => Self::Avif,
             "png" => Self::Png,
             "webp" => Self::Webp,
-            _ => return Err("Elige webp, avif, jpeg, jpg o png".into()),
+            _ => {
+                return Err(msg!(
+                    "Elige webp, avif, jpeg, jpg o png",
+                    "Choose webp, avif, jpeg, jpg or png"
+                ));
+            }
         })
     }
 }
@@ -63,7 +69,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             input: PathBuf::new(),
-            output: "./resultado".into(),
+            output: default_output(),
             format: Format::Webp,
             quality: 75,
             width: None,
@@ -96,7 +102,10 @@ impl Size {
                 let n = (base as f64 * factor).round().max(1.);
                 ensure!(
                     n <= 9_007_199_254_740_991.,
-                    "Ancho solicitado demasiado grande"
+                    msg!(
+                        "Ancho solicitado demasiado grande",
+                        "Requested width is too large"
+                    )
                 );
                 Ok(n as u64)
             }
@@ -113,16 +122,31 @@ impl Options {
         ensure!(
             !self.input.to_string_lossy().trim().is_empty()
                 && !self.output.to_string_lossy().trim().is_empty(),
-            "Indica carpetas de entrada y salida válidas"
+            msg!(
+                "Indica carpetas de entrada y salida válidas",
+                "Provide valid input and output folders"
+            )
         );
         ensure!(
             (1..=100).contains(&self.quality),
-            "--quality requiere un entero entre 1 y 100"
+            msg!(
+                "--quality requiere un entero entre 1 y 100",
+                "--quality requires an integer from 1 to 100"
+            )
         );
-        ensure!(self.width != Some(0), "--width requiere un entero positivo");
+        ensure!(
+            self.width != Some(0),
+            msg!(
+                "--width requiere un entero positivo",
+                "--width requires a positive integer"
+            )
+        );
         ensure!(
             self.concurrency > 0,
-            "--concurrency requiere un entero positivo"
+            msg!(
+                "--concurrency requiere un entero positivo",
+                "--concurrency requires a positive integer"
+            )
         );
         let mut sizes = Vec::new();
         let mut seen = HashSet::new();
@@ -137,12 +161,18 @@ impl Options {
                 ensure!(
                     s.split_once('.')
                         .map_or_else(|| digits(s), |(a, b)| digits(a) && digits(b)),
-                    "Escala inválida en --sizes «{value}»"
+                    msg!(
+                        "Escala inválida en --sizes «{value}»",
+                        "Invalid scale in --sizes «{value}»"
+                    )
                 );
                 let factor: f64 = s.parse()?;
                 ensure!(
                     factor > 0. && factor <= 9_007_199_254_740_991.,
-                    "Escala inválida en --sizes «{value}»"
+                    msg!(
+                        "Escala inválida en --sizes «{value}»",
+                        "Invalid scale in --sizes «{value}»"
+                    )
                 );
                 Size::Scale {
                     factor,
@@ -151,11 +181,17 @@ impl Options {
             } else {
                 let s = value.strip_suffix('w').unwrap_or(&value);
                 let Ok(width) = s.parse::<u32>() else {
-                    bail!("Ancho inválido en --sizes «{value}»")
+                    bail!(msg!(
+                        "Ancho inválido en --sizes «{value}»",
+                        "Invalid width in --sizes «{value}»"
+                    ))
                 };
                 ensure!(
                     digits(s) && width > 0,
-                    "Ancho inválido en --sizes «{value}»"
+                    msg!(
+                        "Ancho inválido en --sizes «{value}»",
+                        "Invalid width in --sizes «{value}»"
+                    )
                 );
                 Size::Width {
                     width,

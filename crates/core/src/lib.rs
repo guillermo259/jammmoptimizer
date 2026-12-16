@@ -1,10 +1,12 @@
 //! Motor de JammmOptimizer.
+pub mod i18n;
 mod model;
 mod options;
 mod paths;
 mod process;
 mod vips;
 use anyhow::{Context, Result, ensure};
+pub use i18n::{Lang, default_output, lang, tr};
 pub use model::*;
 pub use options::*;
 pub use paths::OUTPUT_MARKER;
@@ -106,7 +108,10 @@ fn prepare(mut options: Options, mut notify: impl FnMut(Progress<'_>)) -> Result
                 let bytes = fs::metadata(options.input.join(&path)).map(|m| m.len());
                 let original = bytes.as_ref().ok().copied();
                 let plan = bytes
-                    .context("No se pudo leer la fuente")
+                    .context(i18n::tr(
+                        "No se pudo leer la fuente",
+                        "Could not read the source",
+                    ))
                     .and_then(|_| process::prepare(&path, &options, &sizes));
                 (path, original, plan)
             })
@@ -277,7 +282,10 @@ fn pick_indices(total: usize, wanted: usize) -> Vec<usize> {
 pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
     ensure!(
         (1..=MAX_SAMPLE).contains(&sample),
-        "--sample requiere un entero entre 1 y {MAX_SAMPLE}"
+        msg!(
+            "--sample requiere un entero entre 1 y {MAX_SAMPLE}",
+            "--sample requires an integer from 1 to {MAX_SAMPLE}"
+        )
     );
     let Batch {
         options,
@@ -297,7 +305,10 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
     let total_original_bytes: u64 = planned.iter().map(|(_, bytes, _)| bytes).sum();
     let variants_planned: usize = planned.iter().map(|(_, _, plan)| plan.targets.len()).sum();
     let picks = pick_indices(planned.len(), sample);
-    let scratch = tempfile::tempdir().context("No se pudo crear una carpeta temporal")?;
+    let scratch = tempfile::tempdir().context(i18n::tr(
+        "No se pudo crear una carpeta temporal",
+        "Could not create a temporary folder",
+    ))?;
     let extension = options.format.extension();
     let rows: Vec<std::result::Result<SampledImage, SampleError>> = pool.install(|| {
         picks

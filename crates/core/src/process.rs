@@ -115,7 +115,9 @@ pub fn process(plan: Plan, relative: &Path, bytes: u64, opts: &Options) -> Resul
         } else {
             tmp.persist_noclobber(&dest)
         }
-        .with_context(|| format!("No se pudo guardar {}", dest.display()))?;
+        .with_context(|| {
+            crate::msg!("No se pudo guardar {}", "Could not save {}", dest.display())
+        })?;
     }
     Ok(Success {
         original_dest: plan.original,

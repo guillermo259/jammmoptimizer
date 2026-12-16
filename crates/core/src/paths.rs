@@ -1,4 +1,4 @@
-use crate::Options;
+use crate::{Options, i18n::tr, msg};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::{HashMap, HashSet},
@@ -35,18 +35,30 @@ fn inspect(path: &Path) -> Result<Option<fs::Metadata>> {
             #[cfg(windows)]
             ensure!(
                 !reparse_point(&info),
-                "Punto de reanálisis no permitido en «{}»",
-                path.display()
+                msg!(
+                    "Punto de reanálisis no permitido en «{}»",
+                    "Reparse point not allowed in «{}»",
+                    path.display()
+                )
             );
             ensure!(
                 !info.is_symlink(),
-                "Enlace simbólico no permitido en «{}»",
-                path.display()
+                msg!(
+                    "Enlace simbólico no permitido en «{}»",
+                    "Symbolic link not allowed in «{}»",
+                    path.display()
+                )
             );
             Ok(Some(info))
         }
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).with_context(|| format!("No se pudo revisar {}", path.display())),
+        Err(e) => Err(e).with_context(|| {
+            msg!(
+                "No se pudo revisar {}",
+                "Could not inspect {}",
+                path.display()
+            )
+        }),
     }
 }
 
@@ -62,7 +74,14 @@ fn resolve_dir(path: &Path) -> Result<PathBuf> {
             Component::Normal(segment) => {
                 dir.push(segment);
                 if let Some(meta) = inspect(&dir)? {
-                    ensure!(meta.is_dir(), "«{}» no es un directorio", dir.display());
+                    ensure!(
+                        meta.is_dir(),
+                        msg!(
+                            "«{}» no es un directorio",
+                            "«{}» is not a directory",
+                            dir.display()
+                        )
+                    );
                 }
             }
             other => dir.push(other),
@@ -71,7 +90,10 @@ fn resolve_dir(path: &Path) -> Result<PathBuf> {
     // Canonicalizar el antecesor existente también normaliza la unidad en Windows.
     let mut parent = dir.as_path();
     while !parent.try_exists()? {
-        parent = parent.parent().context("No se pudo resolver la carpeta")?;
+        parent = parent.parent().context(tr(
+            "No se pudo resolver la carpeta",
+            "Could not resolve the folder",
+        ))?;
     }
     let root = fs::canonicalize(parent)?;
     Ok(if dir == parent {
@@ -85,13 +107,19 @@ pub fn scan(options: &mut Options) -> Result<Vec<PathBuf>> {
     let input = resolve_dir(&options.input)?;
     ensure!(
         input.is_dir(),
-        "La entrada «{}» no existe o no es un directorio",
-        input.display()
+        msg!(
+            "La entrada «{}» no existe o no es un directorio",
+            "Input «{}» does not exist or is not a directory",
+            input.display()
+        )
     );
     let output = resolve_dir(&options.output)?;
     ensure!(
         input != output,
-        "Entrada y salida deben ser carpetas distintas"
+        msg!(
+            "Entrada y salida deben ser carpetas distintas",
+            "Input and output must be different folders"
+        )
     );
     let mut files = vec![];
     for entry in WalkDir::new(&input)
@@ -145,14 +173,22 @@ pub fn mark_output(options: &Options) -> Result<()> {
         dirs.push(options.output.join("originals"));
     }
     for dir in dirs {
-        fs::create_dir_all(&dir)
-            .with_context(|| format!("No se pudo crear la carpeta {}", dir.display()))?;
+        fs::create_dir_all(&dir).with_context(|| {
+            msg!(
+                "No se pudo crear la carpeta {}",
+                "Could not create folder {}",
+                dir.display()
+            )
+        })?;
         let marker = dir.join(OUTPUT_MARKER);
         if inspect(&marker)?.is_some() {
             ensure!(
                 marker.is_file(),
-                "El marcador de salida «{}» no es un archivo",
-                marker.display()
+                msg!(
+                    "El marcador de salida «{}» no es un archivo",
+                    "Output marker «{}» is not a file",
+                    marker.display()
+                )
             );
             continue;
         }
@@ -160,7 +196,13 @@ pub fn mark_output(options: &Options) -> Result<()> {
             .write(true)
             .create_new(true)
             .open(&marker)
-            .with_context(|| format!("No se pudo marcar la salida en {}", marker.display()))?;
+            .with_context(|| {
+                msg!(
+                    "No se pudo marcar la salida en {}",
+                    "Could not mark the output at {}",
+                    marker.display()
+                )
+            })?;
         file.write_all(b"{\"application\":\"JammmOptimizer\",\"markerVersion\":2}\n")?;
     }
     Ok(())
@@ -187,12 +229,16 @@ pub fn check<'a>(
             file.starts_with(&options.output)
                 && !(options.input.starts_with(&options.output)
                     && file.starts_with(&options.input)),
-            "Destino inseguro para la entrada «{}»",
-            file.display()
+            msg!(
+                "Destino inseguro para la entrada «{}»",
+                "Unsafe destination for input «{}»",
+                file.display()
+            )
         );
         if let Some(prev) = owners.insert(key(file), src) {
-            conflicts.push(format!(
+            conflicts.push(msg!(
                 "{} y {} → {}",
+                "{} and {} → {}",
                 prev.display(),
                 src.display(),
                 file.display()
@@ -210,22 +256,30 @@ pub fn check<'a>(
     }
     for dir in &directories {
         if let Some(owner) = owners.get(&key(dir)) {
-            conflicts.push(format!(
+            conflicts.push(msg!(
                 "{} ocupa la carpeta {}",
+                "{} occupies folder {}",
                 owner.display(),
                 dir.display()
             ));
         }
     }
     if !conflicts.is_empty() {
-        bail!("Colisión de destinos\n{}", conflicts.join("\n"))
+        bail!(msg!(
+            "Colisión de destinos\n{}",
+            "Destination collision\n{}",
+            conflicts.join("\n")
+        ))
     }
     for dir in directories {
         if let Some(meta) = inspect(dir)? {
             ensure!(
                 meta.is_dir(),
-                "Se esperaba una carpeta en «{}»",
-                dir.display()
+                msg!(
+                    "Se esperaba una carpeta en «{}»",
+                    "Expected a folder at «{}»",
+                    dir.display()
+                )
             );
         }
     }
@@ -233,13 +287,19 @@ pub fn check<'a>(
         if let Some(meta) = inspect(path)? {
             ensure!(
                 meta.is_file(),
-                "El destino «{}» no es un archivo regular",
-                path.display()
+                msg!(
+                    "El destino «{}» no es un archivo regular",
+                    "Destination «{}» is not a regular file",
+                    path.display()
+                )
             );
             ensure!(
                 options.overwrite,
-                "El destino «{}» ya existe. Elige otra salida o usa --overwrite",
-                path.display()
+                msg!(
+                    "El destino «{}» ya existe. Elige otra salida o usa --overwrite",
+                    "Destination «{}» already exists. Choose another output or use --overwrite",
+                    path.display()
+                )
             );
         }
     }

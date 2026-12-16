@@ -1,5 +1,5 @@
 //! Única frontera con la ABI C de libvips 8.15+. Las imágenes nunca cruzan hilos.
-use crate::Format;
+use crate::{Format, i18n::tr, msg};
 use anyhow::{Context, Result, bail, ensure};
 use libloading::Library;
 use std::{
@@ -60,7 +60,10 @@ fn library() -> Result<Library> {
         candidates.push(file.into());
     } else {
         let exe = env::current_exe()?;
-        let dir = exe.parent().context("Ejecutable sin directorio")?;
+        let dir = exe.parent().context(tr(
+            "Ejecutable sin directorio",
+            "Executable without a directory",
+        ))?;
         #[cfg(target_os = "linux")]
         {
             candidates.push(dir.join("libvips-cpp.so.42"));
@@ -86,10 +89,11 @@ fn library() -> Result<Library> {
             Err(e) => reasons.push(e.to_string()),
         }
     }
-    bail!(
+    bail!(msg!(
         "Instala libvips o configura JAMMM_LIBVIPS. {}",
+        "Install libvips or set JAMMM_LIBVIPS. {}",
         reasons.join(" / ")
-    )
+    ))
 }
 
 fn initialize() -> Result<Api> {
@@ -98,11 +102,14 @@ fn initialize() -> Result<Api> {
     unsafe {
         ensure!(
             (api.vips_init)(c"jammmoptimizer".as_ptr()) == 0,
-            "No se pudo iniciar libvips"
+            msg!("No se pudo iniciar libvips", "Could not start libvips")
         );
         ensure!(
             (api.vips_version)(0) == 8 && (api.vips_version)(1) >= 15,
-            "Se requiere libvips 8.15 o posterior de la serie 8"
+            msg!(
+                "Se requiere libvips 8.15 o posterior de la serie 8",
+                "libvips 8.15 or later in the 8 series is required"
+            )
         );
         // Rayon administra las imágenes en paralelo. Evitar retener operaciones de lotes previos.
         (api.vips_concurrency_set)(1);
@@ -148,7 +155,10 @@ impl Api {
                 }
             }
         }
-        anyhow::anyhow!("Error al leer o codificar la imagen")
+        anyhow::anyhow!(tr(
+            "Error al leer o codificar la imagen",
+            "Error reading or encoding the image"
+        ))
     }
     fn image(&self, raw: Raw) -> Result<Image<'_>> {
         if raw.is_null() {
@@ -170,16 +180,17 @@ impl Drop for Image<'_> {
 }
 
 fn filename(path: &Path) -> Result<CString> {
-    Ok(CString::new(
-        path.to_str().context("Ruta sin codificación UTF-8")?,
-    )?)
+    Ok(CString::new(path.to_str().context(tr(
+        "Ruta sin codificación UTF-8",
+        "Path is not valid UTF-8",
+    ))?)?)
 }
 
 pub fn source_width(path: &Path) -> Result<u32> {
     let mut header = [0; 12];
     File::open(path)?
         .read_exact(&mut header)
-        .context("Archivo incompleto")?;
+        .context(tr("Archivo incompleto", "Incomplete file"))?;
     ensure!(
         header.starts_with(b"\xff\xd8\xff")
             || header.starts_with(b"\x89PNG\r\n\x1a\n")
@@ -189,7 +200,7 @@ pub fn source_width(path: &Path) -> Result<u32> {
             || header.starts_with(b"MM\0+")
             || (&header[..4] == b"RIFF" && &header[8..] == b"WEBP")
             || matches!(&header[4..], b"ftypavif" | b"ftypavis"),
-        "Formato de imagen no admitido"
+        msg!("Formato de imagen no admitido", "Unsupported image format")
     );
     let a = api()?;
     let name = filename(path)?;
@@ -200,7 +211,10 @@ pub fn source_width(path: &Path) -> Result<u32> {
         let h = (a.vips_image_get_height)(img.raw);
         ensure!(
             w > 0 && h > 0 && i64::from(w) * i64::from(h) <= 268_402_689,
-            "Dimensiones de imagen no admitidas"
+            msg!(
+                "Dimensiones de imagen no admitidas",
+                "Unsupported image dimensions"
+            )
         );
         Ok(if (a.vips_image_get_orientation_swap)(img.raw) != 0 {
             h
@@ -222,7 +236,8 @@ pub fn encode(src: &Path, dest: &Path, width: u32, format: Format, q: u8) -> Res
     };
     let target = CString::new(format!(
         "{}[strip,{settings}]",
-        dest.to_str().context("Ruta sin codificación UTF-8")?
+        dest.to_str()
+            .context(tr("Ruta sin codificación UTF-8", "Path is not valid UTF-8"))?
     ))?;
     // SAFETY: las funciones escriben referencias nuevas en out. Image libera cada una al salir.
     unsafe {
