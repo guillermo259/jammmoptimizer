@@ -63,6 +63,7 @@ pub struct Options {
     pub keep_originals: bool,
     pub overwrite: bool,
     pub include_generated: bool,
+    pub first_frame: bool,
 }
 
 impl Default for Options {
@@ -78,6 +79,7 @@ impl Default for Options {
             keep_originals: true,
             overwrite: false,
             include_generated: false,
+            first_frame: false,
         }
     }
 }

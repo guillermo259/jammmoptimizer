@@ -24,6 +24,7 @@ pub struct Plan {
     pub original: Option<PathBuf>,
     #[serde(rename = "sourceWidth")]
     pub width: u32,
+    pub metadata: vips::Metadata,
     #[serde(rename = "variants")]
     pub targets: Vec<Target>,
 }
@@ -38,7 +39,15 @@ impl Plan {
 }
 
 pub fn prepare(relative: &Path, opts: &Options, sizes: &[Size]) -> Result<Plan> {
-    let width = vips::source_width(&opts.input.join(relative))?;
+    let metadata = vips::metadata(&opts.input.join(relative))?;
+    anyhow::ensure!(
+        metadata.pages <= 1 || opts.first_frame,
+        crate::msg!(
+            "Imagen animada o multipágina. Usa --first-frame para extraer el primer fotograma",
+            "Animated or multipage image. Use --first-frame to extract the first frame"
+        )
+    );
+    let width = metadata.width;
     let original = opts
         .keep_originals
         .then(|| opts.output.join("originals").join(relative));
@@ -66,6 +75,7 @@ pub fn prepare(relative: &Path, opts: &Options, sizes: &[Size]) -> Result<Plan> 
     }
     Ok(Plan {
         original,
+        metadata,
         width,
         targets,
     })

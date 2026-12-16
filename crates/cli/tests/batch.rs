@@ -556,3 +556,66 @@ fn a_failed_sample_image_makes_the_estimate_fail() {
     // Es coherente con la conversión real del mismo lote.
     assert_eq!(cli(root, &["-o", "real", "--quiet"]).status.code(), Some(1));
 }
+
+#[test]
+fn protect_animation_foreign_files_and_sample_only() {
+    let t = setup();
+    let root = t.path();
+    fs::write(
+        root.join("in/movie.webp"),
+        include_bytes!("fixtures/animated.webp"),
+    )
+    .unwrap();
+    let plan = json_output(&cli(root, &["--dry-run", "--ai"]));
+    assert_eq!(plan["summary"]["failed"], 1);
+    let args = ["--first-frame", "--ai"];
+    assert!(
+        !cli(root, &["--sample", "1", "--first-frame"])
+            .status
+            .success()
+    );
+    assert!(!root.join("resultado").exists());
+    assert!(cli(root, &args).status.success());
+    let est = json_output(&cli(root, &["--first-frame", "--estimate", "--ai"]));
+    assert_eq!(est["success"], true);
+    assert!(est["estimate"]["outputConflict"].is_string());
+    fs::create_dir_all(root.join("other/optimized")).unwrap();
+    fs::write(root.join("other/optimized/mine.jpg"), JPEG).unwrap();
+    assert!(
+        !cli(root, &["-o", "other", "--first-frame", "--overwrite"])
+            .status
+            .success()
+    );
+    assert!(!root.join("other/optimized/.jammmoptimizer-output").exists());
+}
+
+#[test]
+fn plan_errors_prevent_exact_claims() {
+    let t = setup();
+    fs::write(t.path().join("in/empty.jpg"), []).unwrap();
+    fs::write(t.path().join("in/a.png"), PNG).unwrap();
+    let data = json_output(&cli(t.path(), &["--estimate", "--ai"]));
+    assert_eq!(data["estimate"]["exact"], false);
+    assert_eq!(
+        data["estimate"]["planErrors"][0]["relativePath"],
+        "empty.jpg"
+    );
+}
+#[cfg(unix)]
+#[test]
+fn non_utf8_is_a_row_error() {
+    use std::os::unix::ffi::OsStrExt;
+    let t = setup();
+    fs::write(
+        t.path()
+            .join("in")
+            .join(std::ffi::OsStr::from_bytes(b"caf\xe9.png")),
+        PNG,
+    )
+    .unwrap();
+    for args in [&["--ai", "--dry-run"][..], &["--ai"]] {
+        let out = cli(t.path(), args);
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(json_output(&out)["summary"]["failed"], 1);
+    }
+}

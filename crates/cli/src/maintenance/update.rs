@@ -166,9 +166,10 @@ fn run(args: &Args) -> Result<Outcome> {
             (false, Lang::En) => "Would install:",
         };
         let target_text = tag.trim_start_matches('v');
+        let force = if args.force { " --force" } else { "" };
         let line = msg!(
-            "{heading} {current_text} → {target_text}. Ejecuta jammm update --yes para instalarla.",
-            "{heading} {current_text} → {target_text}. Run jammm update --yes to install it."
+            "{heading} {current_text} → {target_text}. Ejecuta jammm update --yes --version {tag}{force} para instalarla.",
+            "{heading} {current_text} → {target_text}. Run jammm update --yes --version {tag}{force} to install it."
         );
         let text = say(&mut json, line);
         return Ok(Outcome {

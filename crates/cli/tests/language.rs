@@ -369,7 +369,7 @@ fn maintenance_commands_speak_english() {
     assert_english(&update);
     assert!(
         update.contains("A new version is available")
-            && update.contains("Run jammm update --yes to install it."),
+            && update.contains("Run jammm update --yes --version v9.9.9 to install it."),
         "{update}"
     );
     let old = text(&run_home(&["update", "--version", "v0.0.1"]));

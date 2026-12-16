@@ -9,6 +9,7 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 use walkdir::WalkDir;
 
+const MARK: &[u8] = b"{\"application\":\"JammmOptimizer\",\"markerVersion\":2}\n";
 /// Nombre del archivo que identifica las carpetas generadas por JammmOptimizer.
 /// Solo se escribe dentro de `optimized/` y `originals/`, nunca en la raíz de la salida,
 /// porque esa raíz puede contener imágenes originales del usuario.
@@ -19,7 +20,9 @@ fn is_generated(dir: &Path) -> bool {
     matches!(
         dir.file_name().and_then(|name| name.to_str()),
         Some("optimized" | "originals")
-    ) && dir.join(OUTPUT_MARKER).is_file()
+    ) && inspect(&dir.join(OUTPUT_MARKER))
+        .is_ok_and(|m| m.is_some_and(|m| m.is_file() && m.len() < 256))
+        && fs::read(dir.join(OUTPUT_MARKER)).is_ok_and(|b| b == MARK)
 }
 
 #[cfg(windows)]
@@ -115,6 +118,10 @@ pub fn scan(options: &mut Options) -> Result<Vec<PathBuf>> {
     );
     let output = resolve_dir(&options.output)?;
     ensure!(
+        input.to_str().is_some() && output.to_str().is_some(),
+        msg!("Ruta sin codificación UTF-8", "Path is not valid UTF-8")
+    );
+    ensure!(
         input != output,
         msg!(
             "Entrada y salida deben ser carpetas distintas",
@@ -203,7 +210,7 @@ pub fn mark_output(options: &Options) -> Result<()> {
                     marker.display()
                 )
             })?;
-        file.write_all(b"{\"application\":\"JammmOptimizer\",\"markerVersion\":2}\n")?;
+        file.write_all(MARK)?;
     }
     Ok(())
 }
@@ -219,6 +226,25 @@ pub fn check<'a>(
     options: &Options,
     files: impl Iterator<Item = (&'a Path, &'a Path)>,
 ) -> Result<()> {
+    for name in ["optimized", "originals"] {
+        if name == "originals" && !options.keep_originals {
+            continue;
+        }
+        let dir = options.output.join(name);
+        if inspect(&dir)?.is_some() {
+            let marker = dir.join(OUTPUT_MARKER);
+            let valid = inspect(&marker)?.is_some_and(|m| m.is_file() && m.len() < 256)
+                && fs::read(&marker)? == MARK;
+            ensure!(
+                valid || fs::read_dir(&dir)?.next().is_none(),
+                msg!(
+                    "La carpeta {} contiene archivos sin una marca válida. Elige otra salida",
+                    "Folder {} contains files without a valid marker. Choose another output",
+                    dir.display()
+                )
+            );
+        }
+    }
     let mut owners = HashMap::new();
     let mut directories = HashSet::new();
     let mut conflicts = vec![];

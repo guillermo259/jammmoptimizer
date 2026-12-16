@@ -48,7 +48,10 @@ pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
             )
         );
     }
-    for error in &e.sample_errors {
+    if let Some(conflict) = &e.output_conflict {
+        eprintln!("{conflict}");
+    }
+    for error in e.plan_errors.iter().chain(&e.sample_errors) {
         eprintln!("{} · {}", error.relative_path.display(), error.error);
     }
     if quiet {
@@ -96,10 +99,10 @@ pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
                     " (exacto: se codificaron todas)",
                     " (exact: every image was encoded)",
                 )
-            } else if e.sample_failed > 0 {
+            } else if !e.succeeded() {
                 tr(
-                    " (parcial: fallaron imágenes de la muestra)",
-                    " (partial: sample images failed)",
+                    " (parcial: hay imágenes fallidas)",
+                    " (partial: some images failed)",
                 )
             } else {
                 tr(

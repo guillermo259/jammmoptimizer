@@ -59,8 +59,8 @@ struct Settings {
     #[arg(long)]
     estimate: bool,
     /// Imágenes de la muestra para --estimate, de 1 a 200
-    #[arg(long, default_value_t = 5)]
-    sample: usize,
+    #[arg(long, requires = "estimate")]
+    sample: Option<usize>,
     /// Carpeta de resultados
     #[arg(short, long)]
     output: Option<PathBuf>,
@@ -85,6 +85,8 @@ struct Settings {
     /// Incluir carpetas de resultados generadas por JammmOptimizer
     #[arg(long)]
     include_generated: bool,
+    #[arg(long)]
+    first_frame: bool,
     /// Formato del informe
     #[arg(long, value_enum, default_value = "text")]
     report_format: Mode,
@@ -116,6 +118,7 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
         keep_originals: !cli.no_keep_originals,
         overwrite: cli.overwrite,
         include_generated: cli.include_generated,
+        first_frame: cli.first_frame,
     };
     if cli.estimate {
         anyhow::ensure!(
@@ -125,7 +128,7 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
                 "--estimate cannot be combined with --dry-run or CSV"
             )
         );
-        let estimate = jammmoptimizer_core::estimate(opts, cli.sample)?;
+        let estimate = jammmoptimizer_core::estimate(opts, cli.sample.unwrap_or(5))?;
         if cli.ai || mode == Mode::Json {
             agent::emit(&agent::estimated(&estimate))?
         } else {

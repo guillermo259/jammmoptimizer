@@ -6,7 +6,7 @@ use std::{
     env,
     ffi::{CStr, CString, c_char, c_int, c_void},
     fs::File,
-    io::Read,
+    io::{Read, Seek, SeekFrom},
     path::Path,
     ptr,
     sync::OnceLock,
@@ -43,6 +43,7 @@ api! {
     g_free: fn(Raw)->(),
     g_object_unref: fn(Raw)->(),
     vips_image_new_from_file: fn(Str,...)->Raw,
+    vips_image_get_n_pages: fn(Raw)->c_int,
     vips_image_get_width: fn(Raw)->c_int,
     vips_image_get_height: fn(Raw)->c_int,
     vips_image_get_orientation_swap: fn(Raw)->c_int,
@@ -186,10 +187,40 @@ fn filename(path: &Path) -> Result<CString> {
     ))?)?)
 }
 
-pub fn source_width(path: &Path) -> Result<u32> {
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Metadata {
+    pub width: u32,
+    pub height: u32,
+    pub format: &'static str,
+    pub alpha: bool,
+    pub pages: u32,
+    pub orientation_swapped: bool,
+}
+
+// APNG can be exposed as a single frame by the PNG loader. acTL precedes IDAT.
+fn png_frames(mut file: File) -> Result<u32> {
+    file.seek(SeekFrom::Start(8))?;
+    let mut chunk = [0; 8];
+    while file.read_exact(&mut chunk).is_ok() {
+        match &chunk[4..] {
+            b"IDAT" | b"IEND" => break,
+            b"acTL" => {
+                let mut count = [0; 4];
+                file.read_exact(&mut count)?;
+                return Ok(u32::from_be_bytes(count));
+            }
+            _ => file.seek(SeekFrom::Current(
+                i64::from(u32::from_be_bytes(chunk[..4].try_into().unwrap())) + 4,
+            ))?,
+        };
+    }
+    Ok(1)
+}
+pub fn metadata(path: &Path) -> Result<Metadata> {
     let mut header = [0; 12];
-    File::open(path)?
-        .read_exact(&mut header)
+    let mut file = File::open(path)?;
+    file.read_exact(&mut header)
         .context(tr("Archivo incompleto", "Incomplete file"))?;
     ensure!(
         header.starts_with(b"\xff\xd8\xff")
@@ -216,11 +247,27 @@ pub fn source_width(path: &Path) -> Result<u32> {
                 "Unsupported image dimensions"
             )
         );
-        Ok(if (a.vips_image_get_orientation_swap)(img.raw) != 0 {
-            h
-        } else {
-            w
-        } as u32)
+        let swapped = (a.vips_image_get_orientation_swap)(img.raw) != 0;
+        let (width, height) = if swapped { (h, w) } else { (w, h) };
+        let mut pages = (a.vips_image_get_n_pages)(img.raw).max(1) as u32;
+        let format = match &header[..2] {
+            b"II" | b"MM" => "tiff",
+            b"RI" => "webp",
+            b"\x89P" => {
+                pages = pages.max(png_frames(file)?);
+                "png"
+            }
+            b"\xff\xd8" => "jpeg",
+            _ => "avif",
+        };
+        Ok(Metadata {
+            width: width as u32,
+            height: height as u32,
+            format,
+            alpha: (a.vips_image_hasalpha)(img.raw) != 0,
+            pages,
+            orientation_swapped: swapped,
+        })
     }
 }
 

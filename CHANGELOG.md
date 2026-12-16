@@ -4,6 +4,10 @@
 
 Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y hacia dónde va. Las fechas usan el formato `AAAA-MM-DD`.
 
+## [1.6.1]
+
+- Protección de animaciones, nombres no UTF-8, carpetas ajenas y estimaciones parciales. Mejoras de instalación y mantenimiento.
+
 ## [1.6.0] - 2026-12-16
 
 ### Añadido

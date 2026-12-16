@@ -54,7 +54,9 @@ fn localize(command: Command) -> Command {
 }
 
 fn walk(dir: &Path, found: &mut Vec<(PathBuf, bool)>) -> Result<()> {
-    for entry in fs::read_dir(dir).with_context(|| format!("No se pudo leer {}", dir.display()))? {
+    for entry in fs::read_dir(dir)
+        .with_context(|| msg!("No se pudo leer {}", "Could not read {}", dir.display()))?
+    {
         let entry = entry?;
         let kind = entry.file_type()?;
         if kind.is_dir() {
@@ -129,8 +131,14 @@ fn plan() -> Result<Plan> {
         } else if known.contains(&path) {
             plan.files.push(path);
         } else {
-            plan.keep
-                .push((path, "no lo instaló JammmOptimizer".into()));
+            plan.keep.push((
+                path,
+                tr(
+                    "no lo instaló JammmOptimizer",
+                    "not installed by JammmOptimizer",
+                )
+                .into(),
+            ));
         }
     }
     if !cfg!(windows)
@@ -184,29 +192,42 @@ fn plan() -> Result<Plan> {
     Ok(plan)
 }
 
-/// Borra las carpetas vacías de abajo arriba, incluida la raíz si queda vacía.
-fn remove_empty_dirs(dir: &Path) {
-    if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                remove_empty_dirs(&entry.path());
+// Only remove empty directories reserved by the installer.
+fn remove_empty_dirs(dir: &Path) -> Result<()> {
+    for name in [
+        "skills/jammmoptimizer/agents",
+        "skills/jammmoptimizer",
+        "skills",
+        "docs",
+        "",
+    ] {
+        let path = dir.join(name);
+        if path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            match fs::remove_dir(&path) {
+                Err(e)
+                    if !matches!(e.kind(), ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty) =>
+                {
+                    return Err(e.into());
+                }
+                _ => {}
             }
         }
     }
-    let _ = fs::remove_dir(dir);
+    Ok(())
 }
 
 fn windows_script(plan: &Plan) -> String {
-    let files: Vec<String> = installed_files()
+    let files: Vec<String> = plan
+        .files
         .iter()
-        .map(|name| ps_quote(&name.replace('/', "\\")))
+        .map(|name| ps_quote(&display(name)))
         .collect();
     let dest = ps_quote(&display(&plan.dir));
     format!(
         "{wait}$dest = {dest}\n\
          $log = Join-Path ([IO.Path]::GetTempPath()) 'jammm-uninstall.log'\n\
          try {{\n\
-         \x20 foreach ($f in @({files})) {{ Remove-Item -LiteralPath (Join-Path $dest $f) -Force -ErrorAction SilentlyContinue }}\n\
+         \x20 foreach ($f in @({files})) {{ Remove-Item -LiteralPath  $f -Force -ErrorAction Stop }}\n\
          \x20 foreach ($d in @('skills\\jammmoptimizer\\agents','skills\\jammmoptimizer','skills','docs')) {{\n\
          \x20   $p = Join-Path $dest $d\n\
          \x20   if ((Test-Path -LiteralPath $p) -and -not (Get-ChildItem -LiteralPath $p -Force | Select-Object -First 1)) {{ Remove-Item -LiteralPath $p -Force }}\n\
@@ -324,7 +345,7 @@ fn run(args: &Args) -> Result<Outcome> {
                 msg!("No se pudo borrar {}", "Could not delete {}", display(path))
             })?;
         }
-        remove_empty_dirs(&plan.dir);
+        remove_empty_dirs(&plan.dir)?;
         json["removed"] = true.into();
         json["message"] = tr(
             "JammmOptimizer se desinstaló.",

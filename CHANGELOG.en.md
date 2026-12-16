@@ -4,6 +4,10 @@
 
 This file summarizes where JammmOptimizer comes from, what each version includes and where it is going. Dates use the `YYYY-MM-DD` format.
 
+## [1.6.1]
+
+- Guard animations, non-UTF-8 paths, unrelated files and partial estimates. Improve installation and maintenance.
+
 ## [1.6.0] - 2026-12-16
 
 ### Added

@@ -139,7 +139,10 @@ fn uninstall_without_yes_only_reports() {
 fn uninstall_removes_only_what_the_installer_created() {
     let home = tempdir().unwrap();
     fake_install(home.path(), true);
+    let personal = home.path().join(".local/opt/JammmOptimizer/personal");
+    fs::create_dir(&personal).unwrap();
     let out = jammm(home.path(), &["uninstall", "--yes", "--ai"], &[]);
+    assert!(personal.is_dir());
     assert!(out.status.success());
     let report = json(&out);
     assert_eq!(report["removed"], true);

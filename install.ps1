@@ -36,12 +36,24 @@ $source = $PSScriptRoot
 $temporary = $null
 $files = @('jammm.exe','jammmoptimizer.exe','imgopt.exe','libvips-42.dll',
     'libvips-LICENSES.md','libvips-versions.json','libvips-LICENSE.txt',
-    'README.md','README.en.md','AGENTS.md','AGENTS.en.md','LICENSE','THIRD_PARTY_NOTICES.md',
+    'JammmOptimizer-minimalista.svg','README.md','README.en.md','AGENTS.md','AGENTS.en.md','LICENSE','THIRD_PARTY_NOTICES.md',
     'docs\agentes.md','docs\agents.en.md','docs\motor-rust.md','docs\engine.en.md',
     'skills\jammmoptimizer\SKILL.md','skills\jammmoptimizer\SKILL.en.md','skills\jammmoptimizer\agents\openai.yaml')
 
-function Test-Bundle([string]$directory) {
+# Historical packages predate the translated documentation and bundled logo.
+function Get-BundleFiles {
+    $bundleVersion = if ($Version -match '^v?[0-9]+\.[0-9]+\.[0-9]+$') { $Version.TrimStart('v') } else { '1.6.1' }
     foreach ($file in $files) {
+        if ([version]$bundleVersion -lt [version]'1.6.0' -and $file -like '*.en.md') { continue }
+        if ([version]$bundleVersion -lt [version]'1.6.1' -and $file -like '*.svg') { continue }
+        $file
+    }
+}
+
+function Test-Bundle([string]$directory) {
+    $required = @(Get-BundleFiles)
+    if (-not $required.Count) { return $false }
+    foreach ($file in $required) {
         if (-not (Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) {
             return $false
         }
@@ -116,6 +128,9 @@ try {
         Invoke-WebRequest -UseBasicParsing -Uri "$base/JammmOptimizer-windows-x64.zip.sha256" -OutFile "$archive.sha256"
         $downloaded = Join-Path $temporary 'download'
         Expand-VerifiedArchive $archive $downloaded
+        if ($Version -ne 'latest' -and (Get-BundleVersion $downloaded) -ne $Version.TrimStart('v')) {
+            throw (Say 'La versión descargada no coincide.' 'Downloaded version mismatch.')
+        }
         $use = $downloaded
     }
     $source = $use
@@ -127,7 +142,7 @@ try {
             throw (Say "El destino es un enlace. Revisa $destination" "The destination is a link. Check $destination")
         }
     }
-    foreach ($file in $files) {
+    foreach ($file in (Get-BundleFiles)) {
         $target = Join-Path $destination $file
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
         Copy-Item -LiteralPath (Join-Path $source $file) -Destination $target -Force

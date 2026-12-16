@@ -1,6 +1,7 @@
 node_modules/
 target/
 resultado/
+/output/
 *.log
 
 # Secretos y configuración local

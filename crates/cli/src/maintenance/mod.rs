@@ -113,7 +113,8 @@ pub const LINUX_RESOURCES: [&str; 3] = [
     "libvips-versions.json",
 ];
 /// Documentos que ambos instaladores copian junto a la aplicación, en español y en inglés.
-pub const DOCUMENTS: [&str; 13] = [
+pub const DOCUMENTS: [&str; 14] = [
+    "JammmOptimizer-minimalista.svg",
     "README.md",
     "README.en.md",
     "AGENTS.md",

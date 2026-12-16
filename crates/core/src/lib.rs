@@ -10,6 +10,7 @@ pub use i18n::{Lang, default_output, lang, tr};
 pub use model::*;
 pub use options::*;
 pub use paths::OUTPUT_MARKER;
+pub use vips::Metadata;
 
 /// Carga libvips igual que una conversión y devuelve su versión.
 pub fn libvips_version() -> Result<String> {
@@ -54,11 +55,12 @@ struct Batch {
     sizes: Vec<Size>,
     pool: rayon::ThreadPool,
     jobs: Vec<Job>,
+    conflict: Option<String>,
 }
 
 /// Calcula destinos y dimensiones sin crear directorios, copias ni archivos de salida.
 pub fn preview(options: Options) -> Result<Preview> {
-    let Batch { options, jobs, .. } = prepare(options, |_| {})?;
+    let Batch { options, jobs, .. } = prepare(options, false, |_| {})?;
     let mut failed = 0;
     let mut variants_planned = 0;
     let results = jobs
@@ -90,7 +92,11 @@ pub fn preview(options: Options) -> Result<Preview> {
     })
 }
 
-fn prepare(mut options: Options, mut notify: impl FnMut(Progress<'_>)) -> Result<Batch> {
+fn prepare(
+    mut options: Options,
+    estimating: bool,
+    mut notify: impl FnMut(Progress<'_>),
+) -> Result<Batch> {
     let sizes = options.validate()?;
     let paths = paths::scan(&mut options)?;
     let total = paths.len();
@@ -113,19 +119,32 @@ fn prepare(mut options: Options, mut notify: impl FnMut(Progress<'_>)) -> Result
                         "Could not read the source",
                     ))
                     .and_then(|_| process::prepare(&path, &options, &sizes));
+                // Preserve native paths for I/O. A failed path must still be printable in JSON.
+                let path = if path.to_str().is_none() {
+                    PathBuf::from(format!("{:?}", path))
+                } else {
+                    path
+                };
                 (path, original, plan)
             })
             .collect::<Vec<_>>()
     });
-    paths::check(
+    let check = paths::check(
         &options,
         jobs.iter().flat_map(|(src, _, plan)| {
             plan.iter()
                 .flat_map(process::Plan::destinations)
                 .map(move |file| (src.as_path(), file))
         }),
-    )?;
+    );
+    let conflict = if estimating {
+        check.err().map(|e| format!("{e:#}"))
+    } else {
+        check?;
+        None
+    };
     Ok(Batch {
+        conflict,
         options,
         sizes,
         pool,
@@ -155,7 +174,8 @@ pub fn optimize_with(
         sizes,
         pool,
         jobs,
-    } = prepare(options, &mut notify)?;
+        ..
+    } = prepare(options, false, &mut notify)?;
     let total = jobs.len();
     // Marca antes de escribir para proteger también las salidas parciales
     // si el proceso se interrumpe. Un lote cancelado antes de empezar no escribe nada.
@@ -246,6 +266,8 @@ pub struct Estimate {
     pub sample_failed: usize,
     /// Qué imágenes de la muestra fallaron y por qué. Un fallo hace la estimación parcial.
     pub sample_errors: Vec<SampleError>,
+    pub plan_errors: Vec<SampleError>,
+    pub output_conflict: Option<String>,
     pub sample_original_bytes: u64,
     pub sample_optimized_bytes: u64,
     /// Parte de los bytes originales que cubre la muestra, de 0 a 1.
@@ -291,8 +313,18 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
         options,
         pool,
         jobs,
+        conflict,
         ..
-    } = prepare(options, |_| {})?;
+    } = prepare(options, true, |_| {})?;
+    let plan_errors = jobs
+        .iter()
+        .filter_map(|(path, _, r)| {
+            r.as_ref().err().map(|e| SampleError {
+                relative_path: path.clone(),
+                error: format!("{e:#}"),
+            })
+        })
+        .collect();
     let planned: Vec<(&PathBuf, u64, &Plan)> = jobs
         .iter()
         .filter_map(|(path, bytes, plan)| {
@@ -355,7 +387,7 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
     let sample_failed = sample_errors.len();
     let sample_original_bytes: u64 = sampled.iter().map(|image| image.original_bytes).sum();
     let sample_optimized_bytes: u64 = sampled.iter().map(|image| image.optimized_bytes).sum();
-    let exact = !planned.is_empty() && sampled.len() == planned.len();
+    let exact = failed == 0 && !planned.is_empty() && sampled.len() == planned.len();
     let estimated_optimized_bytes = (sample_original_bytes > 0).then(|| {
         if exact {
             sample_optimized_bytes
@@ -374,6 +406,8 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
         sampled_images: sampled.len(),
         sample_failed,
         sample_errors,
+        plan_errors,
+        output_conflict: conflict,
         sample_original_bytes,
         sample_optimized_bytes,
         sample_fraction: (total_original_bytes > 0)

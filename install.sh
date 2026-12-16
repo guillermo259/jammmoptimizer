@@ -25,7 +25,7 @@ apps="$HOME/.local/opt/JammmOptimizer"
 bin="$HOME/.local/bin"
 commands=(jammm jammmoptimizer imgopt)
 resources=(libvips-cpp.so.42 libvips-LICENSES.md libvips-versions.json)
-documents=(README.md README.en.md AGENTS.md AGENTS.en.md LICENSE THIRD_PARTY_NOTICES.md docs/agentes.md docs/agents.en.md docs/motor-rust.md docs/engine.en.md skills/jammmoptimizer/SKILL.md skills/jammmoptimizer/SKILL.en.md skills/jammmoptimizer/agents/openai.yaml)
+documents=(JammmOptimizer-minimalista.svg README.md README.en.md AGENTS.md AGENTS.en.md LICENSE THIRD_PARTY_NOTICES.md docs/agentes.md docs/agents.en.md docs/motor-rust.md docs/engine.en.md skills/jammmoptimizer/SKILL.md skills/jammmoptimizer/SKILL.en.md skills/jammmoptimizer/agents/openai.yaml)
 
 # Reservar solo nuestros nombres y respetar otros programas del usuario.
 [[ ! -L "$apps" ]] || die "La carpeta de instalación es un enlace simbólico: $apps" "The installation folder is a symbolic link: $apps"
@@ -51,7 +51,11 @@ mkdir -p "$bin" "$apps"
 stage=$(mktemp -d "$apps/.install.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 for name in "${commands[@]}"; do
-  install -m 755 "$src/$name" "$stage/$name"
+  if [[ $name == imgopt ]]; then
+    ln "$stage/jammmoptimizer" "$stage/imgopt" || install -m 755 "$src/jammmoptimizer" "$stage/imgopt"
+  else
+    install -m 755 "$src/$name" "$stage/$name"
+  fi
 done
 for name in "${resources[@]}"; do
   install -m 644 "$src/$name" "$stage/$name"
