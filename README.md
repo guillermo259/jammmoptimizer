@@ -188,6 +188,8 @@ jammm [formato] [carpeta] [opciones]
 | `--include-generated` | Procesa también resultados de lotes anteriores | Se excluyen |
 | `--report-format` | Informe en `text`, `csv` o `json` | `text` |
 | `--dry-run` | Planifica sin escribir archivos | Desactivado |
+| `--estimate` | Estima el ahorro con una muestra, sin escribir resultados | Desactivado |
+| `--sample` | Imágenes de la muestra para `--estimate`, de 1 a 200 | `5` |
 | `--ai` | Salida JSON para agentes, también en errores | Desactivado |
 
 Para la lista completa, ejecuta `jammm --help`.
@@ -217,7 +219,7 @@ Para un agente, `jammm --capabilities` describe formatos y opciones en JSON, y `
 }
 ```
 
-El servidor ofrece `jammm_capabilities`, `jammm_plan` y `jammm_optimize`. Con `"detail": "summary"` recibes solo el resumen en lotes grandes. Consulta la [guía de agentes y MCP](docs/agentes.md), la [Skill para Codex](skills/jammmoptimizer/SKILL.md) y las [instrucciones para agentes](AGENTS.md).
+El servidor ofrece `jammm_capabilities`, `jammm_plan`, `jammm_estimate` y `jammm_optimize`. Con `"detail": "summary"` recibes solo el resumen en lotes grandes. `jammm_estimate` calcula el ahorro codificando una muestra, sin escribir nada. `jammm_optimize` envía `notifications/progress` si la petición lleva `_meta.progressToken`, y se detiene entre imágenes al recibir `notifications/cancelled`. Consulta la [guía de agentes y MCP](docs/agentes.md), la [Skill para Codex](skills/jammmoptimizer/SKILL.md) y las [instrucciones para agentes](AGENTS.md).
 
 ### Solución de problemas
 
@@ -245,7 +247,8 @@ Consulta [CHANGELOG.md](CHANGELOG.md) para el historial completo.
 - [x] Avisos de terceros completos
 - [x] `jammm doctor --ai` para agentes
 - [x] Comandos `jammm update` y `jammm uninstall`
-- [ ] Progreso y cancelación en MCP
+- [x] Progreso y cancelación en MCP
+- [x] Estimación de compresión para agentes (`--estimate`, `jammm_estimate`)
 - [ ] Interfaz de escritorio con Tauri
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>

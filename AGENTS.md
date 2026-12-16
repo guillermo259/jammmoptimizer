@@ -3,7 +3,7 @@
 ## Uso desde un agente
 
 - Consulta `jammm --capabilities` para descubrir la interfaz. La [Skill de JammmOptimizer](skills/jammmoptimizer/SKILL.md) incluye el flujo recomendado. También hay un [servidor MCP local](docs/agentes.md).
-- Para planificar, usa `jammm webp ./fotos -o ./web --sizes 480,800 --dry-run --ai`. Para procesar, quita `--dry-run`. Ajusta rutas y opciones a la solicitud. El escaneo es recursivo.
+- Para planificar, usa `jammm webp ./fotos -o ./web --sizes 480,800 --dry-run --ai`. Para estimar el ahorro antes de convertir, usa `--estimate --ai`; no escribe nada. Para procesar, quita `--dry-run`. Ajusta rutas y opciones a la solicitud. El escaneo es recursivo.
 - Lee el JSON de la salida estándar incluso con código 1. Conserva las salidas anteriores salvo que el usuario solicite reemplazarlas. No atribuyas un ahorro a una simulación.
 - En un clon sin instalar, usa `./target/release/jammm` tras compilar. En Windows, `install.ps1` descarga el paquete x64 de GitHub Releases cuando no hay uno local. Para comprobar una instalación, ejecuta `jammm doctor --ai`. `jammm update` y `jammm uninstall` solo actúan con `--yes`; no los uses con `--yes` sin que el usuario lo pida.
 

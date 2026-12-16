@@ -188,6 +188,8 @@ jammm [format] [folder] [options]
 | `--include-generated` | Also process results from earlier batches | Excluded |
 | `--report-format` | Report as `text`, `csv` or `json` | `text` |
 | `--dry-run` | Plan without writing files | Off |
+| `--estimate` | Estimate the savings from a sample, without writing results | Off |
+| `--sample` | Images in the `--estimate` sample, from 1 to 200 | `5` |
 | `--ai` | JSON output for agents, including errors | Off |
 
 For the full list, run `jammm --help`.
@@ -217,7 +219,7 @@ For an agent, `jammm --capabilities` describes formats and options in JSON, and 
 }
 ```
 
-The server offers `jammm_capabilities`, `jammm_plan` and `jammm_optimize`. With `"detail": "summary"` you receive only the summary for large batches. See the [agent and MCP guide](docs/agentes.md), the [Codex skill](skills/jammmoptimizer/SKILL.md) and the [agent instructions](AGENTS.md). The guide is written in Spanish.
+The server offers `jammm_capabilities`, `jammm_plan`, `jammm_estimate` and `jammm_optimize`. With `"detail": "summary"` you receive only the summary for large batches. `jammm_estimate` calculates the savings by encoding a sample and writes nothing. `jammm_optimize` sends `notifications/progress` when the request carries `_meta.progressToken`, and stops between images on `notifications/cancelled`. See the [agent and MCP guide](docs/agentes.md), the [Codex skill](skills/jammmoptimizer/SKILL.md) and the [agent instructions](AGENTS.md). The guide is written in Spanish.
 
 ### Troubleshooting
 
@@ -245,7 +247,8 @@ See [CHANGELOG.md](CHANGELOG.md) for the full history.
 - [x] Complete third-party notices
 - [x] `jammm doctor --ai` for agents
 - [x] `jammm update` and `jammm uninstall` commands
-- [ ] Progress and cancellation in MCP
+- [x] Progress and cancellation in MCP
+- [x] Compression estimate for agents (`--estimate`, `jammm_estimate`)
 - [ ] Desktop interface with Tauri
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

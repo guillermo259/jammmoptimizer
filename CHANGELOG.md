@@ -2,6 +2,21 @@
 
 Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y hacia dónde va. Las fechas usan el formato `AAAA-MM-DD`.
 
+## [1.5.0] - 2026-12-16
+
+### Añadido
+
+- Progreso en MCP: si la llamada a `jammm_optimize` lleva `_meta.progressToken`, el servidor envía `notifications/progress` con las imágenes terminadas, el total y la imagen actual. Sin token no envía nada.
+- Cancelación en MCP: `notifications/cancelled` detiene `jammm_optimize` antes de empezar la siguiente imagen. La imagen en curso termina y se publica completa, las pendientes no se procesan y el servidor no responde a la petición cancelada, como indica el protocolo. Para recibir la cancelación mientras trabaja, la entrada se lee en un hilo aparte.
+- `optimize_with` en el motor, con un indicador de cancelación, y los campos `summary.skipped` y `summary.cancelled` en los informes JSON.
+- Estimación de compresión: `jammm webp ./fotos --estimate [--sample N]` y la herramienta MCP `jammm_estimate` codifican una muestra en una carpeta temporal y extrapolan el ahorro. No escriben resultados ni marcadores. Con una muestra que cubre todo el lote el resultado es exacto y coincide con la conversión real. En otro caso informan de `sampleFraction` para juzgar su fiabilidad.
+- Pruebas de cancelación en el motor y por el protocolo MCP, de progreso con y sin token, y de que la estimación coincide con la conversión real.
+
+### Cambiado
+
+- `jammm --capabilities` y el esquema MCP incluyen `--estimate`, `--sample`, `jammm_estimate` y las notificaciones de progreso y cancelación.
+- Los informes de resumen incluyen `skipped` y `cancelled`. Son campos nuevos que no cambian los existentes.
+
 ## [1.4.0] - 2026-12-16
 
 ### Añadido
@@ -76,6 +91,6 @@ La migración a Rust separó el motor de la interfaz de terminal, mantuvo la com
 
 ## Hacia dónde vamos
 
-- **1.5.0:** progreso y cancelación en MCP, y estimación de compresión para agentes.
-- **Aplicación de escritorio:** integrar `jammmoptimizer-core` en Tauri cuando la distribución, el diagnóstico y las actualizaciones de la CLI estén consolidados.
+- **2.0.0, aplicación de escritorio:** integrar `jammmoptimizer-core` en Tauri. El motor ya ofrece eventos de progreso, cancelación y estimación, y la distribución, el diagnóstico y las actualizaciones de la CLI están resueltos.
+- **Pendiente:** cancelar con Ctrl+C desde la CLI. Hoy la cancelación existe en el motor y en MCP, pero no en la terminal.
 - **Distribución sostenible:** mantener los binarios fuera del historial de Git y publicar cada versión con su código fuente, checksums y avisos de terceros.
