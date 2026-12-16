@@ -68,7 +68,10 @@ pub fn spawn_after_exit(script: &str) -> Result<PathBuf> {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let path = env::temp_dir().join(format!("jammm-task-{}.ps1", std::process::id()));
     fs::write(&path, script)?;
+    // Windows PowerShell 5.1 no encuentra sus módulos integrados (Get-FileHash, por ejemplo)
+    // si hereda el PSModulePath de PowerShell 7. Sin la variable calcula el suyo.
     Command::new("powershell.exe")
+        .env_remove("PSModulePath")
         .args([
             "-NoProfile",
             "-NonInteractive",
