@@ -15,7 +15,7 @@ $source = $PSScriptRoot
 $temporary = $null
 $files = @('jammm.exe','jammmoptimizer.exe','imgopt.exe','libvips-42.dll',
     'libvips-LICENSES.md','libvips-versions.json','libvips-LICENSE.txt',
-    'README.md','AGENTS.md','docs\agentes.md','docs\motor-rust.md',
+    'README.md','AGENTS.md','LICENSE','docs\agentes.md','docs\motor-rust.md',
     'skills\jammmoptimizer\SKILL.md','skills\jammmoptimizer\agents\openai.yaml')
 try {
     if (Test-Path -LiteralPath $archive -PathType Leaf) {

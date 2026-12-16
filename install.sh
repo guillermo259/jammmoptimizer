@@ -8,7 +8,7 @@ apps="$HOME/.local/opt/JammmOptimizer"
 bin="$HOME/.local/bin"
 commands=(jammm jammmoptimizer imgopt)
 resources=(libvips-cpp.so.42 libvips-LICENSES.md libvips-versions.json)
-documents=(README.md AGENTS.md docs/agentes.md docs/motor-rust.md skills/jammmoptimizer/SKILL.md skills/jammmoptimizer/agents/openai.yaml)
+documents=(README.md AGENTS.md LICENSE docs/agentes.md docs/motor-rust.md skills/jammmoptimizer/SKILL.md skills/jammmoptimizer/agents/openai.yaml)
 
 # Reservar solo nuestros nombres y respetar otros programas del usuario.
 [[ ! -L "$apps" ]] || die "La carpeta de instalación es un enlace simbólico: $apps"
