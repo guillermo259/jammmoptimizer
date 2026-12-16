@@ -1,4 +1,5 @@
 mod agent;
+mod doctor;
 mod mcp;
 mod report;
 use anyhow::Result;
@@ -82,6 +83,9 @@ struct Settings {
     /// Reemplazar destinos existentes
     #[arg(long)]
     overwrite: bool,
+    /// Incluir carpetas de resultados generadas por JammmOptimizer
+    #[arg(long)]
+    include_generated: bool,
     /// Formato del informe
     #[arg(long, value_enum, default_value = "text")]
     report_format: Mode,
@@ -107,6 +111,7 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
         concurrency: cli.concurrency,
         keep_originals: !cli.no_keep_originals,
         overwrite: cli.overwrite,
+        include_generated: cli.include_generated,
     };
     if cli.dry_run {
         let plan = jammmoptimizer_core::preview(opts)?;
@@ -148,8 +153,13 @@ pub fn main() -> ExitCode {
 }
 
 pub fn quick() -> ExitCode {
-    if std::env::args_os().nth(1).is_some_and(|a| a == "mcp") {
-        return mcp::main();
+    if let Some(command) = std::env::args_os().nth(1) {
+        if command == "mcp" {
+            return mcp::main();
+        }
+        if command == "doctor" {
+            return doctor::main();
+        }
     }
     execute(Quick::try_parse().map(|cli| (cli.input, cli.format, cli.settings)))
 }

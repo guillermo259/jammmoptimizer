@@ -231,3 +231,57 @@ fn symlinks_cannot_redirect_output() {
         1
     );
 }
+
+#[test]
+fn generated_outputs_are_excluded_from_later_scans() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/foto.jpg"), JPEG).unwrap();
+    let first = cli(
+        root,
+        &[
+            "-o",
+            "in/first",
+            "--no-keep-originals",
+            "--report-format",
+            "json",
+        ],
+    );
+    assert!(first.status.success());
+    assert_eq!(json_output(&first)["summary"]["total"], 1);
+    assert!(
+        root.join("in/first")
+            .join(jammmoptimizer_core::OUTPUT_MARKER)
+            .is_file()
+    );
+
+    let second = cli(
+        root,
+        &[
+            "-o",
+            "in/second",
+            "--no-keep-originals",
+            "--report-format",
+            "json",
+        ],
+    );
+    let report = json_output(&second);
+    assert!(second.status.success());
+    assert_eq!(report["summary"]["total"], 1);
+    assert!(!root.join("in/second/optimized/first").exists());
+
+    let included = cli(
+        root,
+        &[
+            "-o",
+            "in/third",
+            "--no-keep-originals",
+            "--include-generated",
+            "--report-format",
+            "json",
+        ],
+    );
+    let report = json_output(&included);
+    assert!(included.status.success());
+    assert_eq!(report["summary"]["total"], 3);
+}

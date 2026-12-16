@@ -7,6 +7,7 @@ mod vips;
 use anyhow::{Context, Result};
 pub use model::*;
 pub use options::*;
+pub use paths::OUTPUT_MARKER;
 pub use process::{Plan, Target};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -125,6 +126,11 @@ pub fn optimize(options: Options, mut notify: impl FnMut(Progress<'_>) + Send) -
         jobs,
     } = prepare(options, &mut notify)?;
     let total = jobs.len();
+    // Marca antes de escribir para proteger también las salidas parciales
+    // si el proceso se interrumpe.
+    if total > 0 {
+        paths::mark_output(&options.output)?;
+    }
     let progress = Mutex::new((0, &mut notify));
     let results = pool.install(|| {
         jobs.into_par_iter()

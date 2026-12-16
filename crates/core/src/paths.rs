@@ -3,11 +3,14 @@ use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::ErrorKind,
+    io::{ErrorKind, Write},
     path::{Component, Path, PathBuf},
 };
 use unicode_normalization::UnicodeNormalization;
 use walkdir::WalkDir;
+
+/// Nombre del archivo que identifica las carpetas generadas por JammmOptimizer.
+pub const OUTPUT_MARKER: &str = ".jammmoptimizer-output";
 
 #[cfg(windows)]
 fn reparse_point(info: &fs::Metadata) -> bool {
@@ -89,7 +92,17 @@ pub fn scan(options: &mut Options) -> Result<Vec<PathBuf>> {
             if e.metadata().is_ok_and(|m| reparse_point(&m)) {
                 return false;
             }
-            e.path() != output
+            if e.path() == output {
+                return false;
+            }
+            if !options.include_generated
+                && e.depth() > 0
+                && e.file_type().is_dir()
+                && e.path().join(OUTPUT_MARKER).is_file()
+            {
+                return false;
+            }
+            true
         })
     {
         let e = entry?;
@@ -113,6 +126,28 @@ pub fn scan(options: &mut Options) -> Result<Vec<PathBuf>> {
     options.input = input;
     options.output = output;
     Ok(files)
+}
+
+/// Marca la carpeta de salida para que los siguientes lotes no vuelvan a procesarla.
+pub fn mark_output(output: &Path) -> Result<()> {
+    fs::create_dir_all(output)
+        .with_context(|| format!("No se pudo crear la carpeta {}", output.display()))?;
+    let marker = output.join(OUTPUT_MARKER);
+    if inspect(&marker)?.is_some() {
+        ensure!(
+            marker.is_file(),
+            "El marcador de salida «{}» no es un archivo",
+            marker.display()
+        );
+        return Ok(());
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&marker)
+        .with_context(|| format!("No se pudo marcar la salida en {}", marker.display()))?;
+    file.write_all(b"{\"application\":\"JammmOptimizer\",\"markerVersion\":1}\n")?;
+    Ok(())
 }
 
 fn key(path: &Path) -> String {

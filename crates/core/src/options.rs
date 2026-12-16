@@ -56,6 +56,7 @@ pub struct Options {
     pub concurrency: usize,
     pub keep_originals: bool,
     pub overwrite: bool,
+    pub include_generated: bool,
 }
 
 impl Default for Options {
@@ -70,6 +71,7 @@ impl Default for Options {
             concurrency: 5,
             keep_originals: true,
             overwrite: false,
+            include_generated: false,
         }
     }
 }
