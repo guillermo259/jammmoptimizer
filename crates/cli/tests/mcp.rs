@@ -151,7 +151,7 @@ fn optimize_summary_generated_exclusion_and_overwrite_guard() {
     assert!(first.get("results").is_none());
     assert!(
         tmp.path()
-            .join("resultado")
+            .join("resultado/optimized")
             .join(jammmoptimizer_core::OUTPUT_MARKER)
             .is_file()
     );

@@ -250,9 +250,16 @@ fn generated_outputs_are_excluded_from_later_scans() {
     assert!(first.status.success());
     assert_eq!(json_output(&first)["summary"]["total"], 1);
     assert!(
-        root.join("in/first")
+        root.join("in/first/optimized")
             .join(jammmoptimizer_core::OUTPUT_MARKER)
             .is_file()
+    );
+    assert!(
+        !root
+            .join("in/first")
+            .join(jammmoptimizer_core::OUTPUT_MARKER)
+            .exists(),
+        "la raíz de la salida no debe llevar marcador"
     );
 
     let second = cli(
@@ -284,4 +291,89 @@ fn generated_outputs_are_excluded_from_later_scans() {
     let report = json_output(&included);
     assert!(included.status.success());
     assert_eq!(report["summary"]["total"], 3);
+}
+
+fn jammm(dir: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_jammm"))
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn planned_sources(output: &Output) -> Vec<String> {
+    let mut paths: Vec<String> = json_output(output)["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["relativePath"].as_str().unwrap().replace('\\', "/"))
+        .collect();
+    paths.sort();
+    paths
+}
+
+#[test]
+fn output_inside_input_tree_does_not_hide_original_images() {
+    // Regresión 1.3.1: -o clientes/A marcaba toda la carpeta A y omitía sus originales.
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    for dir in ["clientes/A/fotos", "clientes/B"] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    fs::write(root.join("clientes/A/fotos/a.jpg"), JPEG).unwrap();
+    fs::write(root.join("clientes/A/portada.jpg"), JPEG).unwrap();
+    fs::write(root.join("clientes/B/b.jpg"), JPEG).unwrap();
+
+    let first = jammm(
+        root,
+        &["webp", "clientes/A/fotos", "-o", "clientes/A", "--quiet"],
+    );
+    assert!(first.status.success());
+    let marker = jammmoptimizer_core::OUTPUT_MARKER;
+    assert!(root.join("clientes/A/optimized").join(marker).is_file());
+    assert!(root.join("clientes/A/originals").join(marker).is_file());
+    assert!(!root.join("clientes/A").join(marker).exists());
+
+    let plan = jammm(root, &["webp", "clientes", "--dry-run", "--ai"]);
+    assert_eq!(
+        planned_sources(&plan),
+        ["A/fotos/a.jpg", "A/portada.jpg", "B/b.jpg"]
+    );
+}
+
+#[test]
+fn marker_written_by_1_3_0_in_a_root_folder_does_not_skip_it() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    fs::create_dir_all(root.join("lote")).unwrap();
+    fs::write(root.join("lote/foto.jpg"), JPEG).unwrap();
+    fs::write(
+        root.join("lote").join(jammmoptimizer_core::OUTPUT_MARKER),
+        b"{}",
+    )
+    .unwrap();
+    let plan = jammm(root, &["webp", "lote", "--dry-run", "--ai"]);
+    assert_eq!(planned_sources(&plan), ["foto.jpg"]);
+}
+
+#[test]
+fn doctor_reports_the_real_engine_and_fails_for_a_missing_library() {
+    let tmp = tempdir().unwrap();
+    let ok = jammm(tmp.path(), &["doctor"]);
+    let text = String::from_utf8_lossy(&ok.stdout);
+    assert!(
+        ok.status.success(),
+        "{text}{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert!(text.contains("libvips 8."), "{text}");
+
+    let broken = Command::new(env!("CARGO_BIN_EXE_jammm"))
+        .arg("doctor")
+        .env("JAMMM_LIBVIPS", tmp.path().join("no-existe.so"))
+        .output()
+        .unwrap();
+    assert_eq!(broken.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&broken.stdout);
+    assert!(text.contains("libvips") && text.contains("❌"), "{text}");
 }

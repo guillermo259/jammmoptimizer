@@ -10,7 +10,17 @@ use unicode_normalization::UnicodeNormalization;
 use walkdir::WalkDir;
 
 /// Nombre del archivo que identifica las carpetas generadas por JammmOptimizer.
+/// Solo se escribe dentro de `optimized/` y `originals/`, nunca en la raíz de la salida,
+/// porque esa raíz puede contener imágenes originales del usuario.
 pub const OUTPUT_MARKER: &str = ".jammmoptimizer-output";
+
+/// Una carpeta se considera generada si se llama `optimized` u `originals` y lleva el marcador.
+fn is_generated(dir: &Path) -> bool {
+    matches!(
+        dir.file_name().and_then(|name| name.to_str()),
+        Some("optimized" | "originals")
+    ) && dir.join(OUTPUT_MARKER).is_file()
+}
 
 #[cfg(windows)]
 fn reparse_point(info: &fs::Metadata) -> bool {
@@ -98,7 +108,7 @@ pub fn scan(options: &mut Options) -> Result<Vec<PathBuf>> {
             if !options.include_generated
                 && e.depth() > 0
                 && e.file_type().is_dir()
-                && e.path().join(OUTPUT_MARKER).is_file()
+                && is_generated(e.path())
             {
                 return false;
             }
@@ -128,25 +138,31 @@ pub fn scan(options: &mut Options) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// Marca la carpeta de salida para que los siguientes lotes no vuelvan a procesarla.
-pub fn mark_output(output: &Path) -> Result<()> {
-    fs::create_dir_all(output)
-        .with_context(|| format!("No se pudo crear la carpeta {}", output.display()))?;
-    let marker = output.join(OUTPUT_MARKER);
-    if inspect(&marker)?.is_some() {
-        ensure!(
-            marker.is_file(),
-            "El marcador de salida «{}» no es un archivo",
-            marker.display()
-        );
-        return Ok(());
+/// Marca las carpetas que JammmOptimizer va a generar para que los lotes siguientes no las procesen.
+pub fn mark_output(options: &Options) -> Result<()> {
+    let mut dirs = vec![options.output.join("optimized")];
+    if options.keep_originals {
+        dirs.push(options.output.join("originals"));
     }
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&marker)
-        .with_context(|| format!("No se pudo marcar la salida en {}", marker.display()))?;
-    file.write_all(b"{\"application\":\"JammmOptimizer\",\"markerVersion\":1}\n")?;
+    for dir in dirs {
+        fs::create_dir_all(&dir)
+            .with_context(|| format!("No se pudo crear la carpeta {}", dir.display()))?;
+        let marker = dir.join(OUTPUT_MARKER);
+        if inspect(&marker)?.is_some() {
+            ensure!(
+                marker.is_file(),
+                "El marcador de salida «{}» no es un archivo",
+                marker.display()
+            );
+            continue;
+        }
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&marker)
+            .with_context(|| format!("No se pudo marcar la salida en {}", marker.display()))?;
+        file.write_all(b"{\"application\":\"JammmOptimizer\",\"markerVersion\":2}\n")?;
+    }
     Ok(())
 }
 

@@ -114,6 +114,19 @@ fn initialize() -> Result<Api> {
 pub fn init() -> Result<()> {
     api().map(|_| ())
 }
+/// Versión de la biblioteca realmente cargada, con el mismo método de búsqueda que el motor.
+pub fn version() -> Result<String> {
+    let a = api()?;
+    // SAFETY: vips_version solo devuelve números de versión, sin efectos secundarios.
+    let (major, minor, micro) = unsafe {
+        (
+            (a.vips_version)(0),
+            (a.vips_version)(1),
+            (a.vips_version)(2),
+        )
+    };
+    Ok(format!("{major}.{minor}.{micro}"))
+}
 
 fn api() -> Result<&'static Api> {
     static API: OnceLock<Result<Api, String>> = OnceLock::new();
