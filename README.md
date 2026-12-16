@@ -115,7 +115,19 @@ jammm --version
 jammm doctor
 ```
 
-`jammm doctor` revisa el ejecutable, libvips, el `PATH` y la instalación sin modificar nada. Para desinstalar en Linux, borra `~/.local/opt/JammmOptimizer` y los tres enlaces en `~/.local/bin`.
+`jammm doctor` carga libvips como lo haría una conversión y revisa el ejecutable, el `PATH` y la instalación, sin modificar nada. Con `--ai` devuelve un único JSON. Termina con código 1 si el motor no se puede cargar.
+
+### Actualizar y desinstalar
+
+```bash
+jammm update                 # informa de la última versión, sin instalar nada
+jammm update --yes           # descarga el instalador de la release, comprueba su SHA-256 y lo ejecuta
+jammm update --version v1.4.0 --force --yes   # versión concreta, también anterior
+jammm uninstall              # muestra qué archivos se quitarían
+jammm uninstall --yes        # los elimina
+```
+
+`update` y `uninstall` solo actúan con `--yes`; sin él muestran lo que harían. `update` necesita `curl`, descarga `SHA256SUMS` y el instalador de la release, y no ejecuta el instalador si la huella no coincide. `uninstall` quita únicamente los archivos y enlaces que crearon los instaladores. Si hay archivos ajenos en la carpeta de instalación, los conserva y los lista. En Linux no toca `~/.bashrc` ni `~/.zshrc`: te indica las líneas del `PATH` que puedes borrar a mano. En Windows, ambos comandos terminan su trabajo cuando se cierra el comando, porque Windows no permite reemplazar un `.exe` en uso.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -231,9 +243,9 @@ Consulta [CHANGELOG.md](CHANGELOG.md) para el historial completo.
 - [x] Releases automatizadas con checksums y prueba en Windows
 - [x] Modo resumido en MCP
 - [x] Avisos de terceros completos
+- [x] `jammm doctor --ai` para agentes
+- [x] Comandos `jammm update` y `jammm uninstall`
 - [ ] Progreso y cancelación en MCP
-- [ ] Comando `jammm uninstall`
-- [ ] Comando `jammm update` con verificación de checksums
 - [ ] Interfaz de escritorio con Tauri
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>

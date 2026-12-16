@@ -2,6 +2,21 @@
 
 Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y hacia dónde va. Las fechas usan el formato `AAAA-MM-DD`.
 
+## [1.4.0] - 2026-12-16
+
+### Añadido
+
+- `jammm update`: consulta la última release de GitHub, descarga `SHA256SUMS` y el instalador de tu plataforma, comprueba la huella SHA-256 y solo entonces lo ejecuta. Sin `--yes` solo informa. Admite `--version vX.Y.Z` y `--force` para reinstalar o volver a una versión anterior.
+- `jammm uninstall`: elimina únicamente los archivos y enlaces que crearon los instaladores. Conserva y lista lo que no es suyo, no edita `~/.bashrc` ni `~/.zshrc` y avisa de la línea del `PATH`. Sin `--yes` solo muestra el plan.
+- `jammm doctor --ai`: un único JSON con una lista de comprobaciones (`ok`, `info`, `warning`, `error`). Comprueba también si `curl` está disponible para `update`.
+- SHA-256 implementado en el propio proyecto y verificado con los vectores del NIST, para no añadir dependencias ni avisos de terceros.
+- En Windows, `update` y `uninstall` terminan su trabajo cuando el comando se cierra, porque no se puede reemplazar un `.exe` en uso. El CI de Windows reinstala 1.3.1 con `update` y desinstala con `uninstall` para comprobar ambos flujos y la limpieza del `PATH`.
+- Pruebas con un servidor de releases local: actualización correcta, huella manipulada, versiones inválidas, rechazo de orígenes no seguros y desinstalación sin tocar archivos ajenos.
+
+### Cambiado
+
+- `doctor`, `update` y `uninstall` aparecen en `jammm --help` y en `--capabilities`, con su comportamiento sin `--yes`.
+
 ## [1.3.1] - 2026-12-16
 
 ### Corregido
@@ -61,7 +76,6 @@ La migración a Rust separó el motor de la interfaz de terminal, mantuvo la com
 
 ## Hacia dónde vamos
 
-- **MCP para lotes grandes:** progreso durante la compresión, cancelación de operaciones y pruebas adicionales sin cambiar el comportamiento de los clientes actuales.
-- **Mantenimiento sencillo:** `jammm uninstall` y después `jammm update`, con verificación de las descargas y sin borrar archivos ajenos.
+- **1.5.0:** progreso y cancelación en MCP, y estimación de compresión para agentes.
 - **Aplicación de escritorio:** integrar `jammmoptimizer-core` en Tauri cuando la distribución, el diagnóstico y las actualizaciones de la CLI estén consolidados.
 - **Distribución sostenible:** mantener los binarios fuera del historial de Git y publicar cada versión con su código fuente, checksums y avisos de terceros.

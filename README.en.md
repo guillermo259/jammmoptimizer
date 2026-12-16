@@ -115,7 +115,19 @@ jammm --version
 jammm doctor
 ```
 
-`jammm doctor` checks the executable, libvips, the `PATH` and the installation without changing anything. To uninstall on Linux, delete `~/.local/opt/JammmOptimizer` and the three links in `~/.local/bin`.
+`jammm doctor` loads libvips the way a conversion would and checks the executable, the `PATH` and the installation without changing anything. With `--ai` it returns a single JSON object. It exits with code 1 if the engine cannot be loaded.
+
+### Update and uninstall
+
+```bash
+jammm update                 # reports the latest version, installs nothing
+jammm update --yes           # downloads the release installer, verifies its SHA-256 and runs it
+jammm update --version v1.4.0 --force --yes   # a specific version, including older ones
+jammm uninstall              # shows which files would be removed
+jammm uninstall --yes        # removes them
+```
+
+`update` and `uninstall` act only with `--yes`; without it they show what they would do. `update` needs `curl`, downloads `SHA256SUMS` and the release installer, and does not run the installer if the checksum does not match. `uninstall` removes only the files and links created by the installers. Files you added to the install folder are kept and listed. On Linux it does not touch `~/.bashrc` or `~/.zshrc`: it tells you which `PATH` lines you may delete by hand. On Windows both commands finish their work after the command exits, because Windows does not allow replacing a running `.exe`.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -231,9 +243,9 @@ See [CHANGELOG.md](CHANGELOG.md) for the full history.
 - [x] Automated releases with checksums and a Windows smoke test
 - [x] Summary mode in MCP
 - [x] Complete third-party notices
+- [x] `jammm doctor --ai` for agents
+- [x] `jammm update` and `jammm uninstall` commands
 - [ ] Progress and cancellation in MCP
-- [ ] `jammm uninstall` command
-- [ ] `jammm update` command with checksum verification
 - [ ] Desktop interface with Tauri
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

@@ -23,7 +23,18 @@ El tercer comando lee las cabeceras de las imágenes y revisa rutas y colisiones
 
 Para pedir un CSV de la conversión usa `--report-format csv` sin `--ai` ni `--dry-run`. La salida de `--report-format json` sigue disponible para las integraciones anteriores.
 
-Para comprobar la instalación sin modificar archivos, ejecuta `jammm doctor`.
+Para comprobar la instalación sin modificar archivos, ejecuta `jammm doctor --ai`. Devuelve `success`, `version` y una lista `checks`, cada una con `id`, `level` (`ok`, `info`, `warning` o `error`) y `detail`. Solo un `error` hace que `success` sea `false` y que el código de salida sea 1. La comprobación `libvips` carga la biblioteca igual que una conversión y respeta `JAMMM_LIBVIPS`.
+
+### Actualizar y desinstalar
+
+`jammm update --ai` y `jammm uninstall --ai` informan sin cambiar nada. Solo `--yes` aplica los cambios, y solo debes añadirlo si el usuario lo pidió.
+
+| Comando | Sin `--yes` | Con `--yes` |
+|---|---|---|
+| `jammm update` | Devuelve `currentVersion`, `targetVersion` y `updateAvailable` | Descarga el instalador de la release, comprueba su SHA-256 en `SHA256SUMS` y lo ejecuta |
+| `jammm uninstall` | Lista en `remove`, `removeLinks` y `keep` lo que quitaría y lo que conservaría | Elimina únicamente lo que instalaron los scripts de instalación |
+
+`update --version vX.Y.Z` fija la versión. Con una versión igual o anterior hace falta `--force`. En Windows el resultado trae `deferred: true`: el trabajo termina cuando el comando se cierra, y `update` indica el archivo de registro en `log`. `update` necesita `curl`. `JAMMM_RELEASES_URL` cambia el origen de las releases y solo admite `https`, salvo en localhost.
 
 ### Interpretar los resultados
 

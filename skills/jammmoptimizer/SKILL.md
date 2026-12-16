@@ -17,4 +17,6 @@ jammm webp ./fotos -o ./web -q 75 --sizes 480,800 --dry-run --ai
 
 Para ejecutar la conversión, usa `jammm_optimize` o quita `--dry-run`. En MCP los argumentos son un objeto JSON con rutas relativas a la raíz configurada. Por ejemplo, `{"input":"fotos","output":"web","format":"webp","quality":75,"sizes":"480,800"}`. El campo `sizes` es una cadena. Sin ancho base, las escalas usan el ancho de la imagen orientada. Las imágenes pequeñas conservan su ancho máximo.
 
+Para diagnosticar problemas de instalación usa `jammm doctor --ai`; no modifica nada. No ejecutes `jammm update --yes` ni `jammm uninstall --yes` sin que el usuario lo haya pedido. Sin `--yes` solo informan.
+
 Lee el JSON incluso si el proceso termina con código 1. Revisa `error.message` en los errores globales y `results[].error` en fallos individuales. Informa de las imágenes procesadas, variantes, fallos, carpeta final y ahorro medido en `summary.reductionPercent`. Un número negativo significa aumento. En simulación solo se conocen planes y anchos, sin ahorro medido. La calidad del codificador no equivale al porcentaje de pérdida visual. En MCP puedes enviar `detail: "summary"` para omitir `results` y reducir el tamaño de la respuesta en lotes grandes.
