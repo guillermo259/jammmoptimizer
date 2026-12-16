@@ -24,7 +24,7 @@ jobs:
       - name: Preparar libvips y ejecutar pruebas
         run: |
           bash scripts/libvips-linux.sh
-          cargo test --workspace --locked
+          JAMMM_LIBVIPS="$PWD/target/debug/libvips-cpp.so.42" cargo test --workspace --locked
 
       - name: Generar paquetes
         run: |
