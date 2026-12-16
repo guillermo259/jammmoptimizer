@@ -10,6 +10,9 @@ import sharp from 'sharp';
 
 const bin = fileURLToPath(new URL('../bin/imgopt.js', import.meta.url));
 const run = promisify(execFile);
+const native = process.env.JAMMM_TEST_BIN;
+const marker = '.jammmoptimizer-output';
+const markerData = { application: 'JammmOptimizer', markerVersion: 2 };
 
 async function workspace(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'jammm-'));
@@ -19,9 +22,10 @@ async function workspace(t) {
   await mkdir(input);
   async function cli(...args) {
     try {
-      const executable = process.env.JAMMM_TEST_BIN;
       const params = [input, '-o', output, ...args];
-      const result = await run(executable || process.execPath, executable ? params : [bin, ...params], { cwd: root });
+      const result = await run(native || process.execPath, native ? params : [bin, ...params], {
+        cwd: root, env: { ...process.env, JAMMM_LANG: 'es' },
+      });
       return { ...result, code: 0 };
     } catch (error) {
       if (error.code !== 1) throw error;
@@ -77,7 +81,12 @@ test('usa el ancho orientado, quita EXIF y omite la copia cuando se solicita', a
   await image(180, 100).withMetadata({ orientation: 6 }).jpeg().toFile(path.join(input,'foto.jpeg'));
   const result = await cli('--no-keep-originals', '-s', '0.5x,1x', '-f', 'jpg');
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(await readdir(output), ['optimized']);
+  assert.deepEqual((await readdir(output)).sort(), native ? ['.jammm-resume', 'optimized'] : ['optimized']);
+  if (native) {
+    const receipts = await readdir(path.join(output, '.jammm-resume'));
+    assert.equal(receipts.length, 1);
+    assert.match(receipts[0], /^[0-9a-f]{64}$/);
+  }
   const meta = await sharp(path.join(output,'optimized/foto@0.5x.jpg')).metadata();
   assert.equal(meta.width, 50);
   assert.equal(meta.height, 90);
@@ -100,7 +109,13 @@ test('un archivo corrupto no impide la conversión de TIFF, AVIF y WebP', async 
   assert.equal(options.quality, null);
   assert.match(result.stderr, /cero.jpg/);
   assert.ok(results.find(row => row.relativePath === 'cero.jpg').error);
-  assert.deepEqual((await readdir(path.join(output,'optimized'))).sort(), ['a.png','b.png','c.png','d.png']);
+  const optimized = path.join(output, 'optimized');
+  const expected = ['a.png', 'b.png', 'c.png', 'd.png'];
+  if (native) {
+    assert.deepEqual(JSON.parse(await readFile(path.join(optimized, marker), 'utf8')), markerData);
+    expected.unshift(marker);
+  }
+  assert.deepEqual((await readdir(optimized)).sort(), expected);
 });
 
 test('CSV con comas en los nombres, anchos fijos y salida AVIF', async t => {
@@ -170,6 +185,10 @@ test('un destino sin permisos conserva el resultado anterior y no bloquea otras 
   await image().png().toFile(path.join(input,'b.png'));
   const locked = path.join(output, 'optimized/privado');
   await mkdir(locked, { recursive: true });
+  // Exercise a write failure inside managed output, after the safety checks.
+  if (native) {
+    await writeFile(path.join(output, 'optimized', marker), JSON.stringify(markerData) + '\n');
+  }
   const existing = path.join(locked,'a.webp');
   await writeFile(existing, 'anterior');
   await chmod(locked, 0o555);
@@ -181,7 +200,7 @@ test('un destino sin permisos conserva el resultado anterior y no bloquea otras 
     assert.equal(summary.failed, 1);
     assert.equal(await readFile(existing, 'utf8'), 'anterior');
     assert.deepEqual(await readdir(locked), ['a.webp']);
-    assert.deepEqual(await readdir(path.join(output, 'originals/privado')), []);
+    await assert.rejects(stat(path.join(output, 'originals/privado/a.png')), { code: 'ENOENT' });
   } finally {
     await chmod(locked, 0o755);
   }

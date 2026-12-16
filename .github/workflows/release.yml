@@ -35,6 +35,15 @@ jobs:
           bash scripts/package-linux.sh
           bash scripts/package-windows.sh
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Comprobar compatibilidad de la CLI nativa
+        run: |
+          npm ci --prefix reference/node --no-audit --no-fund
+          JAMMM_TEST_BIN="$PWD/target/release/jammmoptimizer" node --test reference/node/tests/integration.test.js
+
       - name: Probar instalador autónomo de Linux
         run: |
           tmp=$(mktemp -d)
@@ -180,6 +189,16 @@ jobs:
           Pop-Location
           if (-not $estimate.estimate.exact -or $estimate.estimate.totalImages -ne 2) { throw 'La estimación debía ser exacta con 2 imágenes' }
           if ((Test-Path "$lab\fotos\output") -or (Test-Path "$lab\fotos\resultado")) { throw 'La estimación no debe escribir resultados' }
+          # Reanudar debe mantener el recuento de objetivos y los formatos independientes.
+          $settings = @("$lab\fotos", '-o', "$lab\resume", '--file', './a.jpg', '--exclude', './b.jpg', '--no-keep-originals', '--target-size', '1', '--summary')
+          foreach ($format in 'webp', 'jpeg') {
+            $first = Get-Json $exe (@($format) + $settings)
+            if ($first.summary.variantsCreated -ne 1 -or $first.summary.unmetTargets -ne 1) { throw "Resultado inicial incorrecto para $format" }
+          }
+          foreach ($format in 'webp', 'jpeg') {
+            $again = Get-Json $exe (@($format) + $settings + @('--resume'))
+            if ($again.summary.reusedVariants -ne 1 -or $again.summary.unmetTargets -ne 1 -or $again.summary.writtenBytes -ne 0) { throw "Reanudación incorrecta para $format" }
+          }
           $requests = @(
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}',
             '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"jammm_optimize","_meta":{"progressToken":"win"},"arguments":{"input":"fotos","output":"web","detail":"summary"}}}'
