@@ -352,7 +352,8 @@ fn maintenance_commands_speak_english() {
     let doctor = text(&run_home(&["doctor"]));
     assert_english(&doctor);
     assert!(
-        doctor.contains("loaded successfully")
+        doctor.contains("libvips 8.")
+            && doctor.contains(" loaded ")
             && doctor.contains("Diagnosis: required components found."),
         "{doctor}"
     );
