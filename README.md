@@ -251,3 +251,14 @@ Para compilar y generar el instalador sin instalar nada en tu cuenta, ejecuta `b
 Desde la raíz del proyecto, ejecuta `cargo test --workspace --locked` para correr las pruebas. La [guía del motor Rust](docs/motor-rust.md) explica la integración futura con Tauri y la comparación con la [versión de referencia en Node.js](reference/node).
 
 Los accesos opcionales `npm start -- ./fotos` y `node ./bin/imgopt.js ./fotos` utilizan el ejecutable Rust de `target/release`.
+
+## Licencia
+
+Copyright (C) 2026 Guillermo Hernandez.
+
+JammmOptimizer se distribuye bajo la [GNU Affero General Public License v3.0 o posterior](LICENSE) (AGPL-3.0-or-later). Puedes usar, estudiar, modificar y redistribuir el programa.
+
+- Si distribuyes el programa o una versión modificada, debes entregar su código fuente bajo la misma licencia.
+- Si modificas el programa y lo ofreces como servicio accesible por red, también debes ofrecer el código fuente de tu versión modificada.
+
+Las bibliotecas incluidas en los paquetes, como libvips, mantienen sus propias licencias. Sus textos están en `libvips-LICENSES.md`.
