@@ -1,14 +1,73 @@
 //! Servidor local MCP por stdio. Una petición JSON-RPC por línea.
 use crate::agent;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
-use jammmoptimizer_core::{Options, optimize, preview};
+use jammmoptimizer_core::{MAX_SAMPLE, Options, Progress, estimate, optimize_with, preview};
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     io::{self, BufRead},
     path::{Component, Path, PathBuf},
     process::ExitCode,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
 };
+
+/// Indicadores de cancelación de las llamadas a herramientas en curso, por id de petición.
+type Flags = Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>;
+
+enum Inbound {
+    Request(Value, Option<Arc<AtomicBool>>),
+    Malformed,
+}
+
+fn key(id: &Value) -> String {
+    id.to_string()
+}
+
+/// Lee la entrada estándar en un hilo propio para recibir `notifications/cancelled`
+/// mientras una herramienta está trabajando.
+fn read_requests(flags: Flags, tx: mpsc::Sender<Inbound>) {
+    for line in io::stdin().lock().lines() {
+        let Ok(line) = line else { break };
+        let message = match serde_json::from_str::<Value>(&line) {
+            Ok(request) => {
+                if request["method"] == "notifications/cancelled" {
+                    let flag = request["params"]
+                        .get("requestId")
+                        .and_then(|id| flags.lock().unwrap().get(&key(id)).cloned());
+                    if let Some(flag) = flag {
+                        flag.store(true, Ordering::Relaxed);
+                    }
+                    continue;
+                }
+                let flag = (request["method"] == "tools/call")
+                    .then(|| request.get("id"))
+                    .flatten()
+                    .filter(|id| id.is_string() || id.is_i64() || id.is_u64())
+                    .map(|id| {
+                        let flag = Arc::new(AtomicBool::new(false));
+                        flags.lock().unwrap().insert(key(id), flag.clone());
+                        flag
+                    });
+                Inbound::Request(request, flag)
+            }
+            Err(_) => Inbound::Malformed,
+        };
+        if tx.send(message).is_err() {
+            break;
+        }
+    }
+}
+
+fn progress_message(token: &Value, completed: usize, total: usize, image: &str) -> Value {
+    json!({"jsonrpc":"2.0","method":"notifications/progress","params":{
+        "progressToken":token,"progress":completed,"total":total,"message":image}})
+}
 
 #[derive(Parser)]
 #[command(
@@ -41,13 +100,18 @@ fn tools() -> Value {
             "detail":{"type":"string","enum":["full","summary"],"default":"full","description":"summary omits per-image results"}
         }
     });
+    let mut estimate_input = input.clone();
+    estimate_input["properties"]["sample"] = json!({"type":"integer","minimum":1,"maximum":MAX_SAMPLE,"default":5,
+        "description":"Images to encode. The estimate is exact when the sample covers the whole batch."});
     let read_only = json!({"readOnlyHint":true,"openWorldHint":false});
     json!({"tools":[
         {"name":"jammm_capabilities","description":"List formats, defaults, options and server limits.",
          "inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":read_only},
         {"name":"jammm_plan","description":"Inspect a batch and check output paths without writing files. No size savings are predicted.",
          "inputSchema":input,"annotations":read_only},
-        {"name":"jammm_optimize","description":"Convert a directory recursively. Writes files and reports measured savings, dimensions and failures.",
+        {"name":"jammm_estimate","description":"Estimate the savings of a batch by encoding a small sample in a temporary folder. Writes no results. Exact when the sample covers every image.",
+         "inputSchema":estimate_input,"annotations":read_only},
+        {"name":"jammm_optimize","description":"Convert a directory recursively. Writes files and reports measured savings, dimensions and failures. Sends notifications/progress when the request has _meta.progressToken and stops between images on notifications/cancelled.",
          "inputSchema":input,"annotations":{"readOnlyHint":false,"destructiveHint":true,"openWorldHint":false}}
     ]})
 }
@@ -68,7 +132,13 @@ fn scoped(root: &Path, path: &Path) -> Result<PathBuf> {
 }
 
 impl Server {
-    fn invoke(&self, name: &str, args: Value) -> Result<Value> {
+    fn invoke(
+        &self,
+        name: &str,
+        mut args: Value,
+        token: Option<&Value>,
+        cancel: &AtomicBool,
+    ) -> Result<Value> {
         ensure!(args.is_object(), "Se esperaba un objeto de argumentos");
         if name == "jammm_capabilities" {
             ensure!(args == json!({}), "La herramienta no admite argumentos");
@@ -76,39 +146,74 @@ impl Server {
             data["server"] = json!({"root":self.root,"allowOverwrite":self.allow_overwrite});
             return Ok(data);
         }
-        let mut options_args = args;
-        let summary = match options_args.get("detail") {
+        let object = args.as_object_mut().unwrap();
+        let summary = match object.remove("detail") {
             None => false,
             Some(Value::String(detail)) if detail == "full" => false,
             Some(Value::String(detail)) if detail == "summary" => true,
-            _ => anyhow::bail!("detail debe ser «full» o «summary»"),
+            _ => bail!("detail debe ser «full» o «summary»"),
         };
-        options_args.as_object_mut().unwrap().remove("detail");
-        let mut options: Options = serde_json::from_value(options_args)?;
+        let sample = if name == "jammm_estimate" {
+            match object.remove("sample") {
+                None => 5,
+                Some(value) => value
+                    .as_u64()
+                    .filter(|n| (1..=MAX_SAMPLE as u64).contains(n))
+                    .map(|n| n as usize)
+                    .with_context(|| format!("sample debe ser un entero entre 1 y {MAX_SAMPLE}"))?,
+            }
+        } else {
+            5
+        };
+        let mut options: Options = serde_json::from_value(args)?;
         ensure!(
             !options.overwrite || self.allow_overwrite,
             "El servidor no permite sobrescrituras. Elige otro destino."
         );
         options.input = scoped(&self.root, &options.input)?;
         options.output = scoped(&self.root, &options.output)?;
-        if name == "jammm_plan" {
-            let preview = preview(options)?;
-            Ok(if summary {
-                agent::planned_summary(&preview)
-            } else {
-                agent::planned(&preview)
-            })
-        } else {
-            let report = optimize(options, |_| {})?;
-            Ok(if summary {
-                agent::completed_summary(&report)
-            } else {
-                agent::completed(&report)
-            })
+        match name {
+            "jammm_plan" => {
+                let plan = preview(options)?;
+                Ok(if summary {
+                    agent::planned_summary(&plan)
+                } else {
+                    agent::planned(&plan)
+                })
+            }
+            "jammm_estimate" => {
+                let estimate = estimate(options, sample)?;
+                Ok(if summary {
+                    agent::estimated_summary(&estimate)
+                } else {
+                    agent::estimated(&estimate)
+                })
+            }
+            _ => {
+                let report = optimize_with(options, cancel, |event| {
+                    if let (
+                        Some(token),
+                        Progress::Image {
+                            completed,
+                            total,
+                            result,
+                        },
+                    ) = (token, event)
+                    {
+                        let name = result.relative_path.to_string_lossy();
+                        let _ = agent::emit(&progress_message(token, completed, total, &name));
+                    }
+                })?;
+                Ok(if summary {
+                    agent::completed_summary(&report)
+                } else {
+                    agent::completed(&report)
+                })
+            }
         }
     }
 
-    fn dispatch(&self, req: Value, ready: &mut bool) -> Option<Value> {
+    fn dispatch(&self, req: Value, ready: &mut bool, cancel: Option<&AtomicBool>) -> Option<Value> {
         let id = &req["id"];
         if req["jsonrpc"] != "2.0"
             || !req["method"].is_string()
@@ -132,7 +237,7 @@ impl Server {
                 respond(
                     json!({"protocolVersion":version,"capabilities":{"tools":{"listChanged":false}},
                     "serverInfo":{"name":"jammmoptimizer","version":env!("CARGO_PKG_VERSION")},
-                    "instructions":"Use paths relative to the server root. Plan before writing when destinations are uncertain."}),
+                    "instructions":"Use paths relative to the server root. Plan or estimate before writing when destinations or savings are uncertain."}),
                 )
             }
             "ping" => respond(json!({})),
@@ -140,16 +245,32 @@ impl Server {
             "tools/list" => respond(tools()),
             "tools/call" => {
                 let name = match params["name"].as_str() {
-                    Some(n @ ("jammm_capabilities" | "jammm_plan" | "jammm_optimize")) => n,
+                    Some(
+                        n @ ("jammm_capabilities" | "jammm_plan" | "jammm_estimate"
+                        | "jammm_optimize"),
+                    ) => n,
                     _ => return Some(fault(id, -32602, "Unknown tool")),
                 };
+                let never = AtomicBool::new(false);
+                let cancel = cancel.unwrap_or(&never);
+                // Una petición cancelada antes de empezar no se ejecuta ni se responde.
+                if cancel.load(Ordering::Relaxed) {
+                    return None;
+                }
                 let args = params
                     .get("arguments")
                     .cloned()
                     .unwrap_or_else(|| json!({}));
+                let token = Some(&params["_meta"]["progressToken"])
+                    .filter(|token| token.is_string() || token.is_i64() || token.is_u64());
                 let data = self
-                    .invoke(name, args)
+                    .invoke(name, args, token, cancel)
                     .unwrap_or_else(|e| agent::error(&format!("{e:#}")));
+                // El protocolo pide no responder a una petición cancelada.
+                if cancel.load(Ordering::Relaxed) {
+                    eprintln!("JammmOptimizer MCP · solicitud cancelada");
+                    return None;
+                }
                 respond(json!({"content":[{"type":"text","text":data.to_string()}],
                     "isError":data["success"]==false,"structuredContent":data}))
             }
@@ -160,12 +281,23 @@ impl Server {
     fn serve(mut self) -> Result<()> {
         self.root = std::fs::canonicalize(self.root)?;
         ensure!(self.root.is_dir(), "La raíz debe ser una carpeta");
+        let flags: Flags = Arc::default();
+        let (tx, rx) = mpsc::channel();
+        let reader_flags = flags.clone();
+        thread::spawn(move || read_requests(reader_flags, tx));
         let mut ready = false;
-        for line in io::stdin().lock().lines() {
-            let line = line?;
-            let response = match serde_json::from_str(&line) {
-                Ok(req) => self.dispatch(req, &mut ready),
-                Err(_) => Some(fault(&Value::Null, -32700, "Parse error")),
+        // Las peticiones se atienden en serie. Al cerrarse la entrada se terminan las pendientes.
+        for message in rx {
+            let response = match message {
+                Inbound::Malformed => Some(fault(&Value::Null, -32700, "Parse error")),
+                Inbound::Request(request, flag) => {
+                    let id = request.get("id").map(key);
+                    let response = self.dispatch(request, &mut ready, flag.as_deref());
+                    if let Some(id) = id {
+                        flags.lock().unwrap().remove(&id);
+                    }
+                    response
+                }
             };
             if let Some(data) = response {
                 agent::emit(&data)?;

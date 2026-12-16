@@ -1,9 +1,12 @@
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::Write,
+    io::{BufRead, BufReader, Write},
     path::Path,
-    process::{Command, Stdio},
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::mpsc::{self, Receiver},
+    thread,
+    time::Duration,
 };
 use tempfile::TempDir;
 
@@ -179,5 +182,222 @@ fn optimize_summary_generated_exclusion_and_overwrite_guard() {
             .as_str()
             .unwrap()
             .contains("no permite sobrescrituras")
+    );
+}
+
+/// Sesión interactiva con el servidor: permite enviar mensajes mientras trabaja.
+struct Session {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    lines: Receiver<Value>,
+}
+
+impl Session {
+    fn start(root: &Path) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_jammm"))
+            .args(["mcp", "--root"])
+            .arg(root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take().unwrap();
+        let (tx, lines) = mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if tx.send(serde_json::from_str(&line).unwrap()).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut session = Self {
+            child,
+            stdin,
+            lines,
+        };
+        session.send(&request(
+            1,
+            "initialize",
+            json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}),
+        ));
+        assert_eq!(session.next()["id"], 1);
+        session
+    }
+    fn send(&mut self, message: &Value) {
+        let stdin = self.stdin.as_mut().unwrap();
+        serde_json::to_writer(&mut *stdin, message).unwrap();
+        writeln!(stdin).unwrap();
+        stdin.flush().unwrap();
+    }
+    fn next(&self) -> Value {
+        self.lines
+            .recv_timeout(Duration::from_secs(30))
+            .expect("el servidor no respondió a tiempo")
+    }
+    fn finish(mut self) {
+        drop(self.stdin.take());
+        assert!(self.child.wait().unwrap().success());
+    }
+}
+
+fn images(root: &Path, count: usize) {
+    fs::create_dir_all(root.join("fotos")).unwrap();
+    for index in 0..count {
+        fs::write(root.join(format!("fotos/foto-{index:03}.jpg")), JPEG).unwrap();
+    }
+}
+
+fn optimize_call(id: u64, token: Option<&str>, concurrency: u64) -> Value {
+    let mut params = json!({"name":"jammm_optimize","arguments":{
+        "input":"fotos","output":"web","concurrency":concurrency,"keepOriginals":false,"detail":"summary"}});
+    if let Some(token) = token {
+        params["_meta"] = json!({"progressToken": token});
+    }
+    request(id, "tools/call", params)
+}
+
+#[test]
+fn optimize_reports_progress_only_when_the_client_asks_for_it() {
+    let tmp = TempDir::new().unwrap();
+    images(tmp.path(), 5);
+    let mut session = Session::start(tmp.path());
+    session.send(&optimize_call(2, Some("lote-1"), 2));
+    let mut progress = vec![];
+    let response = loop {
+        let message = session.next();
+        if message["method"] == "notifications/progress" {
+            progress.push(message["params"].clone());
+        } else {
+            break message;
+        }
+    };
+    assert_eq!(response["id"], 2);
+    assert_eq!(response["result"]["structuredContent"]["processed"], 5);
+    assert_eq!(progress.len(), 5);
+    for (index, item) in progress.iter().enumerate() {
+        assert_eq!(item["progressToken"], "lote-1");
+        assert_eq!(item["progress"], index + 1);
+        assert_eq!(item["total"], 5);
+        assert!(item["message"].as_str().unwrap().starts_with("foto-"));
+    }
+
+    // Sin token no hay notificaciones: la siguiente línea es directamente la respuesta.
+    session.send(&json!({
+        "jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"jammm_optimize",
+        "arguments":{"input":"fotos","output":"web2","keepOriginals":false,"detail":"summary"}}}));
+    let message = session.next();
+    assert_eq!(message["id"], 3);
+    session.finish();
+}
+
+#[test]
+fn cancelling_a_running_optimize_stops_it_and_sends_no_response() {
+    let tmp = TempDir::new().unwrap();
+    images(tmp.path(), 300);
+    let mut session = Session::start(tmp.path());
+    session.send(&optimize_call(2, Some("largo"), 1));
+    // Esperar a que el lote esté en marcha antes de cancelarlo.
+    let first = session.next();
+    assert_eq!(first["method"], "notifications/progress");
+    session.send(&json!({
+        "jsonrpc":"2.0","method":"notifications/cancelled",
+        "params":{"requestId":2,"reason":"el usuario canceló"}}));
+    session.send(&request(3, "ping", json!({})));
+    // Hasta el ping solo pueden llegar notificaciones de progreso: ninguna respuesta al id 2.
+    let ping = loop {
+        let message = session.next();
+        if message.get("id").is_some() {
+            break message;
+        }
+    };
+    assert_eq!(
+        ping["id"], 3,
+        "la petición cancelada no debe recibir respuesta"
+    );
+    let written = fs::read_dir(tmp.path().join("web/optimized"))
+        .unwrap()
+        .filter(|entry| {
+            entry
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".webp")
+        })
+        .count();
+    assert!(
+        (1..300).contains(&written),
+        "se esperaba un lote parcial, hay {written} imágenes"
+    );
+    // El servidor sigue vivo y atiende nuevas llamadas.
+    session.send(&tool_call(
+        4,
+        "jammm_plan",
+        json!({"input":"fotos","output":"otra","detail":"summary"}),
+    ));
+    loop {
+        let message = session.next();
+        if message["id"] == 4 {
+            assert_eq!(message["result"]["structuredContent"]["success"], true);
+            break;
+        }
+    }
+    session.finish();
+}
+
+#[test]
+fn estimate_tool_samples_without_writing() {
+    let tmp = TempDir::new().unwrap();
+    images(tmp.path(), 6);
+    let responses = call(
+        tmp.path(),
+        &[
+            request(
+                0,
+                "initialize",
+                json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}),
+            ),
+            tool_call(
+                1,
+                "jammm_estimate",
+                json!({"input":"fotos","output":"web","sample":2}),
+            ),
+            tool_call(
+                2,
+                "jammm_estimate",
+                json!({"input":"fotos","output":"web","sample":10,"detail":"summary"}),
+            ),
+            tool_call(3, "jammm_estimate", json!({"input":"fotos","sample":0})),
+            tool_call(4, "jammm_plan", json!({"input":"fotos","sample":2})),
+        ],
+    );
+    let partial = payload(&responses[1]);
+    assert_eq!(partial["mode"], "estimate");
+    assert_eq!(partial["estimate"]["exact"], false);
+    assert_eq!(partial["estimate"]["sampledImages"], 2);
+    assert_eq!(partial["estimate"]["sample"].as_array().unwrap().len(), 2);
+
+    let exact = payload(&responses[2]);
+    assert_eq!(exact["detail"], "summary");
+    assert_eq!(exact["estimate"]["exact"], true);
+    assert!(exact["estimate"].get("sample").is_none());
+
+    assert_eq!(payload(&responses[3])["success"], false);
+    assert!(
+        payload(&responses[3])["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("sample")
+    );
+    assert_eq!(
+        payload(&responses[4])["success"],
+        false,
+        "sample solo existe en jammm_estimate"
+    );
+    assert!(
+        !tmp.path().join("web").exists(),
+        "estimar no escribe resultados"
     );
 }
