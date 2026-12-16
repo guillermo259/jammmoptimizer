@@ -1,5 +1,7 @@
 mod agent;
 mod doctor;
+#[allow(dead_code)] // El diseño completo lo consumen update y uninstall.
+mod maintenance;
 mod mcp;
 mod report;
 use anyhow::Result;
@@ -35,7 +37,7 @@ struct Cli {
 #[command(
     version,
     about = "JammmOptimizer · Optimiza las imágenes de la carpeta actual y sus subcarpetas",
-    after_help = "Ejemplos\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./fotos --dry-run --ai\n  jammm mcp --root ./fotos\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales."
+    after_help = "Ejemplos\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./fotos --dry-run --ai\n  jammm mcp --root ./fotos\n\nMantenimiento\n  jammm doctor\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales."
 )]
 struct Quick {
     /// Formato de salida (webp, avif, jpeg, jpg, png)

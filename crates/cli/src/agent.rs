@@ -26,6 +26,7 @@ pub fn capabilities() -> Value {
             "--report-format":["text","json","csv"],"--capabilities":"Describe the CLI",
             "--version":"Print version"
         },
+        "commands":{"doctor":"jammm doctor — check the installation and the libvips engine without changing files"},
         "exitCodes":{"0":"success","1":"partial or fatal error"},
         "mcp":{"transport":"stdio","command":"jammm mcp --root <directory>",
             "tools":["jammm_capabilities","jammm_plan","jammm_optimize"],
