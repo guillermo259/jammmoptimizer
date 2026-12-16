@@ -54,7 +54,13 @@ Engine errors are text meant for people and come out in Spanish or English. The 
 | `image` | `completed`, `total`, `result` | Update progress and show variants or an error |
 | `finished` | `summary` | Present sizes, counts and total savings |
 
-`optimize_with(options, &cancel, notify)` does the same as `optimize` and allows cancelling from another thread by setting `cancel` to `true`. The check is per image: the one in progress finishes and is published whole, and the pending ones are counted in `summary.skipped` and `summary.cancelled`. `estimate(options, sample)` encodes up to 200 images in a temporary folder and returns the estimated savings without writing to the output; it is exact if the sample covers the whole batch.
+`preview_with`, `estimate_with` and `optimize_with` accept a shared `AtomicBool`. Cancellation is cooperative during scans, planning and between encodes. Native calls finish first. Cancellation before processing can return an error. Once processing begins, check `summary.cancelled` and `summary.skipped`. Set `options.summary_only` to retain only failures in plan and conversion rows.
+
+### Catalog and previews
+
+Call `catalog(options, &cancel, receive)` off the UI thread. Each `Source` includes a relative path, size and metadata or an error. Feed the selected paths back into `options.files` to avoid repeated scans. The engine caches up to 8,192 headers by path, size and modification time. `estimate_with(options, None, &cancel)` measures every selected file. Keep the global estimate separate from individual card measurements.
+
+Create one `ThumbnailCache::new(budget_bytes)` per workspace. `preview(path, &options, width, view, &cancel)` returns a temporary PNG. `View::Original` and `View::Compressed` render at card size. `View::Variant(width)` encodes the actual variant before downscaling it for display. Read the file before eviction or cache disposal. Prioritize visible cards and cancel stale requests in the client. Use `options.resume` to validate previously saved files against the per-source receipts in `.jammm-resume/`. Checks rely on metadata and settings, so changing contents while preserving file size and modification time can evade invalidation.
 
 Events are delivered in series. The completion order depends on how long each image takes. The [report](../crates/core/src/model.rs) keeps the results sorted by path, the options, the normalized sizes and the summary. Conflicting paths and configuration errors return `Err` and may end the batch before `finished`. A corrupt file produces a result with `error` and the rest continue. Check `summary.failed` even if the function returned `Ok`.
 

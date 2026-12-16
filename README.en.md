@@ -194,6 +194,23 @@ jammm [format] [folder] [options]
 
 For the full list, run `jammm --help`.
 
+### Measure and optimize a batch
+
+Run these commands in your photos folder to compare the size of each variant before saving it. The second command applies the same settings.
+
+```bash
+jammm webp -q 80 --sizes 480,800 --preset balanced --target-size 150kb --min-quality 50 --estimate --all
+jammm webp -q 80 --sizes 480,800 --preset balanced --target-size 150kb --min-quality 50
+```
+
+- **Measurement.** `--estimate` groups samples by format, size and resolution. `--all` measures each image, even in batches of more than 200 files. It uses temporary files and may take as long as conversion. Failures make the estimate partial. Output conflicts are reported separately.
+- **Compression.** `--preset fast` prioritizes speed, `balanced` offers a middle ground and `maximum` keeps the default effort. For WebP, JPEG and AVIF, `--target-size` searches between `--min-quality` (default 1) and `-q`. Supply integer bytes or decimal KB, MB or GB. If the target cannot be met, the tool warns you and keeps the smallest candidate tested.
+- **Savings.** `--skip-larger` skips variants that save no bytes. `--min-saving 10` requires at least 10% savings per variant. If all are skipped, the source stays in place and its size counts toward delivery. `--deduplicate` saves only the first name for each effective width. Otherwise all names for the same width share one encoding.
+- **Selection.** Repeat `--file cover.jpg --file gallery/01.png` or exclude paths with `--exclude drafts`. Use input-relative paths. Animations and multipage files require `--first-frame` and a compatible decoder. The output is static.
+- **Resources.** `-c auto --memory-limit 512mb` adjusts concurrency based on available processors, format and the highest image resolution. This budget is an estimate. At least one worker runs.
+- **Recovery.** Press Ctrl+C to cancel. Repeat the command with `--resume` to finish pending work. Keep `.jammm-resume/` in the output. The engine checks settings, versions, paths, sizes and modification times. Choose another destination if these differ. `--resume` is incompatible with `--overwrite` and `--estimate`.
+- **Automation.** `--summary` returns totals and errors in JSON. `--jsonl` emits one event per line during conversion. Use it separately from `--ai` and `--summary`.
+
 ### Language
 
 Messages come out in Spanish or English depending on your machine language, with nothing to configure. `jammm` looks, in this order, at `JAMMM_LANG`, `LC_ALL`, `LC_MESSAGES` and `LANG`, and on Windows at the user language. If the value starts with `es` it uses Spanish. Any other value, or no configuration, gives English.
@@ -230,7 +247,7 @@ For an agent, `jammm --capabilities` describes formats and options in JSON, and 
 }
 ```
 
-The server offers `jammm_capabilities`, `jammm_plan`, `jammm_estimate` and `jammm_optimize`. With `"detail": "summary"` you receive only the summary for large batches. `jammm_estimate` calculates the savings by encoding a sample and writes nothing. `jammm_optimize` sends `notifications/progress` when the request carries `_meta.progressToken`, and stops between images on `notifications/cancelled`. See the [agent and MCP guide](docs/agents.en.md), the [Codex skill](skills/jammmoptimizer/SKILL.en.md) and the [agent instructions](AGENTS.en.md). Each one also has a Spanish version.
+The server offers `jammm_capabilities`, `jammm_plan`, `jammm_estimate` and `jammm_optimize`. With `"detail": "summary"` you receive only the summary for large batches. `jammm_estimate` calculates the savings by encoding a sample and writes nothing. `jammm_optimize` sends `notifications/progress` when the request carries `_meta.progressToken`, and checks for cancellation throughout the batch on `notifications/cancelled`. See the [agent and MCP guide](docs/agents.en.md), the [Codex skill](skills/jammmoptimizer/SKILL.en.md) and the [agent instructions](AGENTS.en.md). Each one also has a Spanish version.
 
 ### Troubleshooting
 
@@ -263,6 +280,8 @@ See [CHANGELOG.en.md](CHANGELOG.en.md) for the full history.
 - [x] Progress and cancellation in MCP
 - [x] Compression estimate for agents (`--estimate`, `jammm_estimate`)
 - [x] Interface and documentation in Spanish and English following the machine language
+- [x] Individual measurements, presets, terminal cancellation and recovery
+- [x] Engine catalog and preview cache
 - [ ] Desktop interface with Tauri
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

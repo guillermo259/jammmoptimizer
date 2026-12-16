@@ -6,7 +6,8 @@ mod mcp;
 mod report;
 use anyhow::Result;
 use clap::{Args, Parser, ValueEnum};
-use jammmoptimizer_core::{Format, Options, msg, optimize};
+use jammmoptimizer_core::{Format, Options, msg, optimize_with};
+mod interrupt;
 use std::{path::PathBuf, process::ExitCode};
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
@@ -61,6 +62,16 @@ struct Settings {
     /// Imágenes de la muestra para --estimate, de 1 a 200
     #[arg(long, requires = "estimate")]
     sample: Option<usize>,
+    #[arg(long, requires = "estimate", conflicts_with = "sample")]
+    all: bool,
+    #[arg(long)]
+    summary: bool,
+    #[arg(long,conflicts_with_all=["ai","estimate","dry_run","summary","report_format"])]
+    jsonl: bool,
+    #[arg(long = "file")]
+    files: Vec<PathBuf>,
+    #[arg(long)]
+    exclude: Vec<PathBuf>,
     /// Carpeta de resultados
     #[arg(short, long)]
     output: Option<PathBuf>,
@@ -101,6 +112,8 @@ struct Settings {
     include_generated: bool,
     #[arg(long)]
     first_frame: bool,
+    #[arg(long,conflicts_with_all=["overwrite","estimate"])]
+    resume: bool,
     /// Formato del informe
     #[arg(long, value_enum, default_value = "text")]
     report_format: Mode,
@@ -146,6 +159,11 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
             "CSV is only available when processing without --ai"
         )
     );
+    anyhow::ensure!(
+        !(cli.summary && mode == Mode::Csv),
+        msg!("El resumen no admite CSV", "Summary does not support CSV")
+    );
+    let cancel = interrupt::install();
     let opts = Options {
         input,
         output: cli
@@ -180,6 +198,12 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
         overwrite: cli.overwrite,
         include_generated: cli.include_generated,
         first_frame: cli.first_frame,
+        resume: cli.resume,
+        files: (!cli.files.is_empty()).then_some(cli.files),
+        exclude: cli.exclude,
+        summary_only: cli.summary
+            || cli.jsonl
+            || (mode == Mode::Text && !cli.ai && !cli.estimate && !cli.dry_run),
     };
     if cli.estimate {
         anyhow::ensure!(
@@ -189,8 +213,15 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
                 "--estimate cannot be combined with --dry-run or CSV"
             )
         );
-        let estimate = jammmoptimizer_core::estimate(opts, cli.sample.unwrap_or(5))?;
-        if cli.ai || mode == Mode::Json {
+        let sample = if cli.all {
+            None
+        } else {
+            Some(cli.sample.unwrap_or(5))
+        };
+        let estimate = jammmoptimizer_core::estimate_with(opts, sample, cancel)?;
+        if cli.summary {
+            agent::emit(&agent::estimated_summary(&estimate))?
+        } else if cli.ai || mode == Mode::Json {
             agent::emit(&agent::estimated(&estimate))?
         } else {
             report::estimate(&estimate, cli.quiet)
@@ -202,8 +233,10 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
         });
     }
     if cli.dry_run {
-        let plan = jammmoptimizer_core::preview(opts)?;
-        if cli.ai || mode == Mode::Json {
+        let plan = jammmoptimizer_core::preview_with(opts, cancel)?;
+        if cli.summary {
+            agent::emit(&agent::planned_summary(&plan))?
+        } else if cli.ai || mode == Mode::Json {
             agent::emit(&agent::planned(&plan))?
         } else {
             report::plan(&plan, cli.quiet)
@@ -214,7 +247,21 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
             ExitCode::FAILURE
         });
     }
-    let report = optimize(opts, |event| {
+    let mut stream_error = None;
+    let report = optimize_with(opts, cancel, |event| {
+        if cli.jsonl {
+            if let Err(e) = serde_json::to_value(event)
+                .map_err(anyhow::Error::from)
+                .and_then(|value| agent::emit(&value))
+            {
+                stream_error = Some(e);
+                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            return;
+        }
+        if cli.summary {
+            return;
+        }
         if !cli.ai && !cli.quiet {
             report::progress(event, mode, format, cli.quality)
         } else if !cli.ai
@@ -224,12 +271,17 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
             eprintln!("{} · {error}", result.relative_path.display());
         }
     })?;
-    if cli.ai {
+    if let Some(e) = stream_error {
+        return Err(e);
+    }
+    if cli.summary {
+        agent::emit(&agent::completed_summary(&report))?
+    } else if cli.ai {
         agent::emit(&agent::completed(&report))?
     } else {
         report::write(&report, mode)?;
     }
-    Ok(if report.summary.failed == 0 {
+    Ok(if report.summary.failed == 0 && !report.summary.cancelled {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -263,7 +315,7 @@ fn execute(parsed: Result<(PathBuf, Format, Settings), clap::Error>) -> ExitCode
     let ai = std::env::args_os()
         .skip(1)
         .take_while(|a| a != "--")
-        .any(|a| a == "--ai");
+        .any(|a| a == "--ai" || a == "--summary" || a == "--jsonl");
     let (input, format, settings) = match parsed {
         Ok(args) => args,
         Err(e) => {

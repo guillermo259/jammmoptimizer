@@ -644,6 +644,7 @@ fn unique_widths_budget_and_stratified_sampling() {
     let out = json_output(&cli(root, &args));
     assert_eq!(out["options"]["concurrency"], 1);
     assert_eq!(out["variantsCreated"], 10);
+    assert_eq!(out["summary"]["deduplicatedVariants"], 20);
     args.extend(["--estimate", "--sample", "2"]);
     let estimate = json_output(&cli(root, &args));
     let e = &estimate["estimate"];
@@ -721,4 +722,248 @@ fn presets_targets_and_saving_policies() {
         e["estimate"]["estimatedOptimizedBytes"],
         v["optimizedBytes"]
     );
+}
+
+#[test]
+fn resume_validates_source_options_and_previous_outputs() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/a.png"), PNG).unwrap();
+    let args = ["--ai", "--sizes", "50,80", "--resume"];
+    let first = json_output(&cli(root, &args));
+    assert_eq!(first["variantsCreated"], 2);
+    let out = root.join("resultado/optimized/a-80w.webp");
+    let before = fs::metadata(&out).unwrap().modified().unwrap();
+    let twice = json_output(&cli(root, &args));
+    assert_eq!(twice["summary"]["reusedVariants"], 2);
+    assert_eq!(twice["variantsCreated"], 0);
+    fs::remove_file(root.join("resultado/optimized/a-50w.webp")).unwrap();
+    let partial = json_output(&cli(root, &args));
+    assert_eq!(partial["variantsCreated"], 1);
+    for round in [&twice, &partial] {
+        assert_eq!(
+            round["summary"]["deliveryBytes"],
+            first["summary"]["deliveryBytes"]
+        );
+        assert_eq!(
+            round["summary"]["reductionPercent"],
+            first["summary"]["reductionPercent"]
+        );
+    }
+    assert_eq!(twice["summary"]["writtenBytes"], 0);
+    assert_eq!(partial["summary"]["reusedVariants"], 1);
+    assert_eq!(fs::metadata(&out).unwrap().modified().unwrap(), before);
+    assert!(
+        !cli(root, &["--resume", "--sizes", "50,80", "-q", "32"])
+            .status
+            .success()
+    );
+    fs::write(&out, b"personal").unwrap();
+    assert!(!cli(root, &args).status.success());
+    assert_eq!(fs::read(out).unwrap(), b"personal");
+}
+
+#[test]
+fn catalog_selection_previews_and_cancel() {
+    use jammmoptimizer_core::{ThumbnailCache, View, catalog, estimate_with};
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/one.png"), PNG).unwrap();
+    fs::write(root.join("in/two.jpg"), JPEG).unwrap();
+    let mut opts = Options {
+        input: root.join("in"),
+        output: root.join("out"),
+        ..Default::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let mut list = vec![];
+    catalog(opts.clone(), &cancel, |info| list.push(info)).unwrap();
+    assert_eq!(list.len(), 2);
+    let meta = list[1].metadata.unwrap();
+    assert_eq!((meta.width, meta.height), (100, 180));
+    assert!(meta.orientation_swapped);
+    assert!(list[0].metadata.unwrap().alpha);
+    opts.files = Some(vec!["one.png".into(), "two.jpg".into()]);
+    opts.exclude = vec!["one.png".into()];
+    let e = estimate_with(opts.clone(), None, &cancel).unwrap();
+    assert!(e.exact);
+    assert_eq!(e.sample.len(), 1);
+    assert_eq!(e.sample[0].measurements.len(), 1);
+    let mut cache = ThumbnailCache::new(1_000_000).unwrap();
+    let file = root.join("in/two.jpg");
+    let path = cache
+        .preview(&file, &opts, 80, View::Original, &cancel)
+        .unwrap();
+    assert!(fs::read(&path).unwrap().starts_with(b"\x89PNG"));
+    assert_eq!(
+        cache
+            .preview(&file, &opts, 80, View::Original, &cancel)
+            .unwrap(),
+        path
+    );
+    let after = cache
+        .preview(&file, &opts, 80, View::Compressed, &cancel)
+        .unwrap();
+    assert_ne!(path, after);
+    assert!(
+        cache
+            .preview(&file, &opts, 80, View::Variant(100), &cancel)
+            .unwrap()
+            .exists()
+    );
+    assert!(cache.bytes() <= 1_000_000);
+    fs::write(&file, PNG).unwrap();
+    assert_ne!(
+        path,
+        cache
+            .preview(&file, &opts, 80, View::Original, &cancel)
+            .unwrap()
+    );
+    assert!(!root.join("out").exists());
+    cancel.store(true, Ordering::Relaxed);
+    assert!(
+        cache
+            .preview(&file, &opts, 80, View::Original, &cancel)
+            .is_err()
+    );
+    assert!(estimate_with(opts, None, &cancel).is_err());
+}
+
+#[test]
+fn selection_summary_and_event_stream() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/a.png"), PNG).unwrap();
+    fs::write(root.join("in/b.png"), PNG).unwrap();
+    let est = json_output(&cli(
+        root,
+        &["--estimate", "--all", "--ai", "--file", "a.png"],
+    ));
+    assert_eq!(est["estimate"]["sampledImages"], 1);
+    assert_eq!(est["estimate"]["exact"], true);
+    assert!(!cli(root, &["--all"]).status.success());
+    assert!(
+        !cli(root, &["--estimate", "--all", "--sample", "1"])
+            .status
+            .success()
+    );
+    assert!(!cli(root, &["--file", "../outside.png"]).status.success());
+    let sum = json_output(&cli(root, &["--summary", "--exclude", "a.png"]));
+    assert_eq!(sum["summary"]["processed"], 1);
+    assert!(sum.get("results").is_none());
+    let out = cli(root, &["--jsonl", "-o", "events"]);
+    let rows: Vec<Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[0]["event"], "started");
+    assert_eq!(rows[3]["summary"]["processed"], 2);
+}
+
+#[test]
+fn exhaustive_summary_counts_every_group_without_retaining_rows() {
+    let tmp = setup();
+    many_images(tmp.path(), 257);
+    let result = cli(
+        tmp.path(),
+        &[
+            "--estimate",
+            "--all",
+            "--summary",
+            "--preset",
+            "fast",
+            "--width",
+            "8",
+        ],
+    );
+    assert!(result.status.success());
+    let report = json_output(&result);
+    let e = &report["estimate"];
+    assert_eq!(e["exact"], true);
+    assert_eq!(e["sampledImages"], 257);
+    assert_eq!(e["sampleOriginalBytes"], 257 * JPEG.len());
+    assert_eq!(e["estimatedOptimizedBytes"], e["sampleOptimizedBytes"]);
+    assert!(e.get("sample").is_none());
+    assert!(!tmp.path().join("resultado").exists());
+}
+
+#[test]
+fn apng_avif_sequences_and_multipage_tiffs_are_never_silently_flattened() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(
+        root.join("in/animated.png"),
+        include_bytes!("fixtures/animated.png"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("in/animated.avif"),
+        include_bytes!("fixtures/animated.avif"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("in/pages.tif"),
+        include_bytes!("fixtures/multipage.tif"),
+    )
+    .unwrap();
+    let report = json_output(&cli(root, &["--summary"]));
+    assert_eq!(report["summary"]["failed"], 3);
+    assert!(!root.join("resultado").exists());
+    let single = cli(
+        root,
+        &[
+            "--exclude",
+            "animated.avif",
+            "--first-frame",
+            "--estimate",
+            "--all",
+        ],
+    );
+    assert!(
+        single.status.success(),
+        "{}",
+        String::from_utf8_lossy(&single.stderr)
+    );
+    let text = String::from_utf8(single.stdout).unwrap();
+    assert!(text.contains("animated.png") && text.contains("pages.tif") && text.contains("q75"));
+}
+
+#[cfg(unix)]
+#[test]
+fn sigint_preserves_completed_files_and_resume_finishes_the_batch() {
+    use std::{
+        io::{BufRead, BufReader},
+        process::Stdio,
+    };
+    let tmp = setup();
+    let root = tmp.path();
+    many_images(root, 100);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_jammmoptimizer"))
+        .current_dir(root)
+        .env("JAMMM_LANG", "es")
+        .args(["in", "-c", "1", "--sizes", "48,80", "--jsonl"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut events = BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(&s.unwrap()).unwrap());
+    assert_eq!(events.next().unwrap()["event"], "started");
+    assert_eq!(events.next().unwrap()["event"], "image");
+    // SAFETY: the process is a child owned by this test, not yet reaped.
+    assert_eq!(
+        unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) },
+        0
+    );
+    let final_event = events.last().unwrap();
+    assert_eq!(child.wait().unwrap().code(), Some(1));
+    assert_eq!(final_event["summary"]["cancelled"], true);
+    let saved = final_event["summary"]["variantsCreated"].as_u64().unwrap();
+    assert!((2..200).contains(&saved));
+    let resume = json_output(&cli(root, &["--sizes", "48,80", "--summary", "--resume"]));
+    assert_eq!(resume["summary"]["reusedVariants"], saved);
+    assert_eq!(resume["summary"]["variantsCreated"], 200 - saved);
+    assert_eq!(resume["success"], true);
 }

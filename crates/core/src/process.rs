@@ -25,6 +25,11 @@ pub struct Plan {
     #[serde(rename = "sourceWidth")]
     pub width: u32,
     pub metadata: vips::Metadata,
+    pub reused: usize,
+    #[serde(rename = "reusedBytes")]
+    pub reused_bytes: u64,
+    #[serde(rename = "deduplicatedVariants")]
+    pub deduplicated_variants: usize,
     #[serde(rename = "variants")]
     pub targets: Vec<Target>,
 }
@@ -39,9 +44,9 @@ impl Plan {
 }
 
 pub fn prepare(relative: &Path, opts: &Options, sizes: &[Size]) -> Result<Plan> {
-    let metadata = vips::metadata(&opts.input.join(relative))?;
+    let metadata = crate::catalog::metadata(&opts.input.join(relative))?;
     anyhow::ensure!(
-        metadata.pages <= 1 || opts.first_frame,
+        !metadata.sequence || opts.first_frame,
         crate::msg!(
             "Imagen animada o multipágina. Usa --first-frame para extraer el primer fotograma",
             "Animated or multipage image. Use --first-frame to extract the first frame"
@@ -73,11 +78,15 @@ pub fn prepare(relative: &Path, opts: &Options, sizes: &[Size]) -> Result<Plan> 
             Some(size.target(opts.width.unwrap_or(width))?),
         ));
     }
+    let requested = targets.len();
     if opts.deduplicate {
         let mut widths = std::collections::HashSet::new();
         targets.retain(|t| widths.insert(t.planned_width));
     }
     Ok(Plan {
+        reused: 0,
+        reused_bytes: 0,
+        deduplicated_variants: requested - targets.len(),
         original,
         metadata,
         width,
@@ -98,8 +107,8 @@ fn stage(dest: &Path) -> Result<TempPath> {
 
 type Staged = Vec<(TempPath, PathBuf)>;
 
-struct Encoded {
-    file: TempPath,
+pub(crate) struct Encoded {
+    pub(crate) file: TempPath,
     width: u32,
     height: u32,
     bytes: u64,
@@ -108,7 +117,7 @@ struct Encoded {
 
 // Keep the best measured candidate. With q in 1..=100 there are at most
 // nine encodes: the ceiling, the floor and at most seven bisections.
-fn encode(
+pub(crate) fn encode(
     src: &Path,
     dest: &Path,
     width: u32,
@@ -227,12 +236,14 @@ pub fn process(
     let mut iter = variants.iter();
     staged.retain(|_| !iter.next().unwrap().omitted);
     let count = staged.len();
-    let original_dest = plan.original.filter(|_| count > 0);
+    let original_dest = plan.original.filter(|_| count > 0 || plan.reused > 0);
     if let Some(original) = &original_dest {
         let tmp = stage(original)?;
         fs::copy(opts.input.join(relative), &tmp)?;
         staged.push((tmp, original.clone()));
     }
+    crate::check_cancel(cancel)?;
+    crate::resume::record(opts, relative, &staged)?;
     // TempPath limpia automáticamente los temporales si alguna codificación falla.
     for (tmp, dest) in staged {
         if opts.overwrite {
@@ -245,6 +256,9 @@ pub fn process(
         })?;
     }
     Ok(Success {
+        reused: plan.reused,
+        reused_bytes: plan.reused_bytes,
+        deduplicated_variants: plan.deduplicated_variants,
         original_dest,
         source_width: plan.width,
         variants_created: count,

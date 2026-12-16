@@ -35,6 +35,42 @@ fn help(command: Command, id: &str, es: &'static str, en: &'static str) -> Comma
 fn settings(command: Command) -> Command {
     let command = help(
         command,
+        "summary",
+        "Resumen JSON sin filas correctas",
+        "JSON summary without successful rows",
+    );
+    let command = help(
+        command,
+        "jsonl",
+        "Un evento JSON por línea durante la conversión",
+        "One JSON event per line during conversion",
+    );
+    let command = help(
+        command,
+        "all",
+        "Mide todas las imágenes con --estimate",
+        "Measure every image with --estimate",
+    );
+    let command = help(
+        command,
+        "files",
+        "Selecciona una ruta relativa a la entrada, repetible",
+        "Select an input-relative path, repeatable",
+    );
+    let command = help(
+        command,
+        "exclude",
+        "Excluye una ruta relativa a la entrada, repetible",
+        "Exclude an input-relative path, repeatable",
+    );
+    let command = help(
+        command,
+        "resume",
+        "Reanuda el lote sin reemplazar archivos",
+        "Resume without replacing files",
+    );
+    let command = help(
+        command,
         "preset",
         "Perfil de esfuerzo (fast, balanced, maximum)",
         "Effort profile (fast, balanced, maximum)",
@@ -181,8 +217,8 @@ pub fn quick(command: Command) -> Command {
             "JammmOptimizer · Optimizes the images in the current folder and its subfolders",
         ))
         .after_help(tr(
-            "Ejemplos\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./fotos --dry-run --ai\n  jammm webp ./fotos --estimate --sample 10\n  jammm mcp --root ./fotos\n\nMantenimiento\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.8.0] [--force]\n  jammm uninstall [--yes]\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales.",
-            "Examples\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./photos --dry-run --ai\n  jammm webp ./photos --estimate --sample 10\n  jammm mcp --root ./photos\n\nMaintenance\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.8.0] [--force]\n  jammm uninstall [--yes]\n\nQuality controls the encoder. Savings are measured in real bytes.",
+            "Ejemplos\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./fotos --dry-run --ai\n  jammm webp ./fotos --estimate --sample 10\n  jammm mcp --root ./fotos\n\nMantenimiento\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.9.0] [--force]\n  jammm uninstall [--yes]\n\nLa calidad controla el codificador. El ahorro se mide en bytes reales.",
+            "Examples\n  jammm webp -q 75 --sizes 480,800\n  jammm avif -q 60\n  jammm webp ./photos --dry-run --ai\n  jammm webp ./photos --estimate --sample 10\n  jammm mcp --root ./photos\n\nMaintenance\n  jammm doctor [--ai]\n  jammm update [--yes] [--version v1.9.0] [--force]\n  jammm uninstall [--yes]\n\nQuality controls the encoder. Savings are measured in real bytes.",
         ));
     let command = command.mut_arg("format", |arg| {
         arg.help(tr(

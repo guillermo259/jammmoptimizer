@@ -32,7 +32,7 @@ fn reparse_point(info: &fs::Metadata) -> bool {
     info.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
-fn inspect(path: &Path) -> Result<Option<fs::Metadata>> {
+pub(crate) fn inspect(path: &Path) -> Result<Option<fs::Metadata>> {
     match fs::symlink_metadata(path) {
         Ok(info) => {
             #[cfg(windows)]
@@ -106,7 +106,17 @@ fn resolve_dir(path: &Path) -> Result<PathBuf> {
     })
 }
 
-pub fn scan(options: &mut Options) -> Result<Vec<PathBuf>> {
+fn supported(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str(),
+        "jpg" | "jpeg" | "webp" | "png" | "avif" | "tiff" | "tif"
+    )
+}
+pub fn scan(options: &mut Options, cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<PathBuf>> {
     let input = resolve_dir(&options.input)?;
     ensure!(
         input.is_dir(),
@@ -129,45 +139,86 @@ pub fn scan(options: &mut Options) -> Result<Vec<PathBuf>> {
         )
     );
     let mut files = vec![];
-    for entry in WalkDir::new(&input)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            #[cfg(windows)]
-            if e.metadata().is_ok_and(|m| reparse_point(&m)) {
-                return false;
+    let valid = |p: &Path| {
+        p.to_str().is_some()
+            && p.components().next().is_some()
+            && p.components().all(|c| matches!(c, Component::Normal(_)))
+            && !p.to_string_lossy().contains(':')
+    };
+    ensure!(
+        options.exclude.iter().all(|p| valid(p)),
+        msg!("Exclusión inválida", "Invalid exclusion")
+    );
+    let excluded = |p: &Path| options.exclude.iter().any(|x| p.starts_with(input.join(x)));
+    if let Some(selected) = &options.files {
+        for rel in selected {
+            crate::check_cancel(cancel)?;
+            ensure!(
+                valid(rel) && supported(rel),
+                msg!("Selección de archivo inválida", "Invalid file selection")
+            );
+            let file = input.join(rel);
+            if excluded(&file) {
+                continue;
             }
-            if e.path() == output {
-                return false;
-            }
+            let dir = resolve_dir(file.parent().unwrap())?;
+            ensure!(
+                dir.starts_with(&input)
+                    && !(output.starts_with(&input) && dir.starts_with(&output))
+                    && inspect(&file)?.is_some_and(|m| m.is_file()),
+                msg!(
+                    "Archivo no disponible: {}",
+                    "Unavailable file: {}",
+                    rel.display()
+                )
+            );
             if !options.include_generated
-                && e.depth() > 0
-                && e.file_type().is_dir()
-                && is_generated(e.path())
+                && dir
+                    .ancestors()
+                    .take_while(|p| *p != input)
+                    .any(is_generated)
             {
-                return false;
+                continue;
             }
-            true
-        })
-    {
-        let e = entry?;
-        if !e.file_type().is_file() {
-            continue;
+            files.push(rel.clone());
         }
-        let ext = e
-            .path()
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if matches!(
-            ext.as_str(),
-            "jpg" | "jpeg" | "webp" | "png" | "avif" | "tiff" | "tif"
-        ) {
-            files.push(e.path().strip_prefix(&input)?.to_path_buf());
+    } else {
+        for entry in WalkDir::new(&input)
+            .follow_links(false)
+            .into_iter()
+            .filter_entry(|e| {
+                #[cfg(windows)]
+                if e.metadata().is_ok_and(|m| reparse_point(&m)) {
+                    return false;
+                }
+                if cancel.load(std::sync::atomic::Ordering::Relaxed)
+                    || e.path() == output
+                    || excluded(e.path())
+                {
+                    return false;
+                }
+                if !options.include_generated
+                    && e.depth() > 0
+                    && e.file_type().is_dir()
+                    && is_generated(e.path())
+                {
+                    return false;
+                }
+                true
+            })
+        {
+            let e = entry?;
+            if !e.file_type().is_file() {
+                continue;
+            }
+            if supported(e.path()) {
+                files.push(e.path().strip_prefix(&input)?.to_path_buf());
+            }
         }
     }
+    crate::check_cancel(cancel)?;
     files.sort();
+    files.dedup();
     options.input = input;
     options.output = output;
     Ok(files)
@@ -224,6 +275,7 @@ fn key(path: &Path) -> String {
 
 pub fn check<'a>(
     options: &Options,
+    cancel: &std::sync::atomic::AtomicBool,
     files: impl Iterator<Item = (&'a Path, &'a Path)>,
 ) -> Result<()> {
     for name in ["optimized", "originals"] {
@@ -250,6 +302,7 @@ pub fn check<'a>(
     let mut conflicts = vec![];
     let mut destinations = vec![];
     for (src, file) in files {
+        crate::check_cancel(cancel)?;
         destinations.push(file);
         ensure!(
             file.starts_with(&options.output)
@@ -281,6 +334,7 @@ pub fn check<'a>(
         }
     }
     for dir in &directories {
+        crate::check_cancel(cancel)?;
         if let Some(owner) = owners.get(&key(dir)) {
             conflicts.push(msg!(
                 "{} ocupa la carpeta {}",
@@ -298,6 +352,7 @@ pub fn check<'a>(
         ))
     }
     for dir in directories {
+        crate::check_cancel(cancel)?;
         if let Some(meta) = inspect(dir)? {
             ensure!(
                 meta.is_dir(),
@@ -310,6 +365,7 @@ pub fn check<'a>(
         }
     }
     for path in destinations {
+        crate::check_cancel(cancel)?;
         if let Some(meta) = inspect(path)? {
             ensure!(
                 meta.is_file(),
@@ -320,7 +376,7 @@ pub fn check<'a>(
                 )
             );
             ensure!(
-                options.overwrite,
+                options.overwrite || options.resume,
                 msg!(
                     "El destino «{}» ya existe. Elige otra salida o usa --overwrite",
                     "Destination «{}» already exists. Choose another output or use --overwrite",

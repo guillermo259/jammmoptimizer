@@ -1,7 +1,7 @@
 //! Acceso a GitHub Releases para `jammm update`. Usa `curl`, que ya viene con Windows 10
 //! y con la mayoría de distribuciones, para no añadir un cliente HTTP al ejecutable.
-use super::sha256::sha256_hex;
 use anyhow::{Context, Result, bail, ensure};
+use jammmoptimizer_core::sha256_hex;
 use jammmoptimizer_core::{msg, tr};
 use std::{env, fs, path::Path, process::Command};
 

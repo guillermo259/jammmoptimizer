@@ -4,6 +4,10 @@
 
 This file summarizes where JammmOptimizer comes from, what each version includes and where it is going. Dates use the `YYYY-MM-DD` format.
 
+## [1.9.0]
+
+- Added file selection, individual and exhaustive estimates, a catalog and desktop preview cache, Ctrl+C and MCP cancellation, per-variant recovery, JSON summaries and JSONL events.
+
 ## [1.8.0]
 
 - Compression presets, bounded quality search, minimum savings and separate byte totals.
@@ -131,5 +135,4 @@ The migration to Rust separated the engine from the terminal interface, kept for
 ## Where we are going
 
 - **2.0.0, desktop application:** integrate `jammmoptimizer-core` into Tauri. The engine already offers progress events, cancellation and estimation, and the distribution, diagnostics and updates of the CLI are solved.
-- **Pending:** cancel with Ctrl+C from the CLI. Today cancellation exists in the engine and in MCP, but not in the terminal.
 - **Sustainable distribution:** keep binaries out of the Git history and publish each version with its source code, checksums and third-party notices.

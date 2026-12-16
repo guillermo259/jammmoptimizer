@@ -11,6 +11,8 @@ Use the JammmOptimizer MCP tools if they are connected to the user's folder. If 
 
 Identify the input folder and limit the batch to the requested images. The scan includes subfolders and skips the `optimized/` and `originals/` folders of earlier batches, which JammmOptimizer marks. Use `--include-generated` or `includeGenerated: true` only if the user asks to reprocess them. Use explicit paths. Pick a different destination for each configuration and keep the originals as requested. Only use `--overwrite` when the user has authorized replacing earlier results.
 
+Use `--file` and `--exclude` for selection, `--estimate --all` for per-image measurements and `--summary` for totals and errors. Check `targetMet` for size targets. Use `--resume` with identical settings after interruption. Only use `--first-frame` if the user wants a static image.
+
 If the user asks for a dry run or you want to review the destinations, use `jammm_plan` or the following command adapted to the batch.
 
 ```bash

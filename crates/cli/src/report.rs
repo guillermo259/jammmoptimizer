@@ -29,7 +29,7 @@ pub fn plan(p: &jammmoptimizer_core::Preview, quiet: bool) {
             msg!(
                 "Simulación sin escritura · {} imágenes · {} variantes previstas · {} fallidas",
                 "Dry run, nothing written · {} images · {} variants planned · {} failed",
-                p.results.len(),
+                p.total,
                 p.variants_planned,
                 p.failed
             )
@@ -88,6 +88,38 @@ pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
             coverage
         )
     );
+    for image in &e.sample {
+        println!(
+            "{} · {} → {} · {}",
+            image.relative_path.display(),
+            bytes(image.original_bytes),
+            bytes(image.optimized_bytes),
+            change(Some(image.reduction_percent))
+        );
+        for v in &image.measurements {
+            let quality = v.quality.map(|q| format!(" · q{q}")).unwrap_or_default();
+            let target = if v.target_met == Some(false) {
+                tr(" · objetivo no alcanzado", " · target not reached")
+            } else {
+                ""
+            };
+            let omitted = if v.omitted {
+                tr(" · omitida", " · skipped")
+            } else {
+                ""
+            };
+            println!(
+                "  {}×{}{} · {} · {}{}{}",
+                v.width,
+                v.height,
+                quality,
+                bytes(v.optimized_bytes),
+                change(Some(v.reduction_percent)),
+                target,
+                omitted
+            );
+        }
+    }
     if e.low_coverage {
         eprintln!(
             "{}",
@@ -242,6 +274,27 @@ pub fn progress(event: Progress<'_>, mode: Mode, format: Format, _quality: u8) {
                 bytes(s.written_bytes),
                 s.omitted_variants
             ));
+            if s.deduplicated_variants > 0 {
+                log(msg!(
+                    "Variantes redundantes evitadas · {}",
+                    "Redundant variants avoided · {}",
+                    s.deduplicated_variants
+                ));
+            }
+            if s.cancelled {
+                log(msg!(
+                    "Lote cancelado · {} pendientes",
+                    "Batch cancelled · {} pending",
+                    s.skipped
+                ));
+            }
+            if s.reused_variants > 0 {
+                log(msg!(
+                    "Variantes ya guardadas: {}",
+                    "Previously saved variants: {}",
+                    s.reused_variants
+                ));
+            }
             if let Some(dir) = &s.originals_dir {
                 log(msg!("Originales en {}", "Originals in {}", dir.display()))
             }

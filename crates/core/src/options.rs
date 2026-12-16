@@ -88,6 +88,11 @@ pub struct Options {
     pub overwrite: bool,
     pub include_generated: bool,
     pub first_frame: bool,
+    pub resume: bool,
+    pub files: Option<Vec<PathBuf>>,
+    pub exclude: Vec<PathBuf>,
+    #[serde(skip)]
+    pub summary_only: bool,
     pub deduplicate: bool,
     pub memory_limit: Option<u64>,
     pub auto_concurrency: bool,
@@ -112,6 +117,10 @@ impl Default for Options {
             overwrite: false,
             include_generated: false,
             first_frame: false,
+            resume: false,
+            files: None,
+            exclude: vec![],
+            summary_only: false,
             deduplicate: false,
             memory_limit: None,
             auto_concurrency: false,
@@ -218,6 +227,13 @@ impl Options {
             msg!(
                 "Ahorro mínimo fuera del rango 0–100",
                 "Minimum saving outside 0–100"
+            )
+        );
+        ensure!(
+            !(self.resume && self.overwrite),
+            msg!(
+                "No combines reanudación y sobrescritura",
+                "Do not combine resume and overwrite"
             )
         );
         let mut sizes = Vec::new();

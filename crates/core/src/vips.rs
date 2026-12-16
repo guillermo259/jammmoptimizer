@@ -195,6 +195,7 @@ pub struct Metadata {
     pub format: &'static str,
     pub alpha: bool,
     pub pages: u32,
+    pub sequence: bool,
     pub orientation_swapped: bool,
 }
 
@@ -233,11 +234,32 @@ pub fn metadata(path: &Path) -> Result<Metadata> {
             || matches!(&header[4..], b"ftypavif" | b"ftypavis"),
         msg!("Formato de imagen no admitido", "Unsupported image format")
     );
+    // AVIF sequences can expose just the primary still through libheif.
+    let mut sequence = &header[4..] == b"ftypavis";
+    if &header[4..] == b"ftypavif" {
+        let len = u32::from_be_bytes(header[..4].try_into().unwrap());
+        ensure!(
+            (16..=65536).contains(&len),
+            msg!("Cabecera AVIF inválida", "Invalid AVIF header")
+        );
+        let mut brands = vec![0; (len - 16) as usize];
+        file.seek(SeekFrom::Start(16))?;
+        file.read_exact(&mut brands)?;
+        sequence = brands.as_chunks::<4>().0.contains(b"avis");
+    }
     let a = api()?;
     let name = filename(path)?;
     // SAFETY: las cadenas y referencias se conservan durante la llamada. END cierra los varargs.
     unsafe {
-        let img = a.image((a.vips_image_new_from_file)(name.as_ptr(), END))?;
+        let opened = a.image((a.vips_image_new_from_file)(name.as_ptr(), END));
+        let img = if sequence {
+            opened.context(tr(
+                "El decodificador no puede abrir esta secuencia AVIF",
+                "Decoder cannot open this AVIF sequence",
+            ))?
+        } else {
+            opened?
+        };
         let w = (a.vips_image_get_width)(img.raw);
         let h = (a.vips_image_get_height)(img.raw);
         ensure!(
@@ -266,6 +288,7 @@ pub fn metadata(path: &Path) -> Result<Metadata> {
             format,
             alpha: (a.vips_image_hasalpha)(img.raw) != 0,
             pages,
+            sequence: sequence || pages > 1,
             orientation_swapped: swapped,
         })
     }

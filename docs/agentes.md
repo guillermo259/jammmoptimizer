@@ -93,7 +93,11 @@ Reinicia el cliente si lo requiere. La instalación de la CLI deja el servidor d
 | `jammm_estimate` | Estima el ahorro codificando una muestra. No escribe resultados. Acepta `sample` (1 a 200, 5 por defecto). |
 | `jammm_optimize` | Genera los archivos y devuelve el informe medido. Envía progreso y admite cancelación. |
 
-Las dos últimas herramientas aceptan los mismos argumentos. Solo `input` es obligatorio. Para procesar la propia raíz, usa `"input": "."`.
+Las tres herramientas de lotes requieren `input`. Para la raíz usa `"input": "."`. Las listas `files` y `exclude` contienen rutas relativas a la entrada. Solo `jammm_estimate` admite `sample` o `all`. Solo el plan y la conversión admiten `resume`.
+
+`preset` admite `fast`, `balanced` y `maximum`. Usa enteros en bytes para `targetSize` y `memoryLimit`. `minQuality` requiere un peso objetivo. `minSaving` es un porcentaje. Otros indicadores son `autoConcurrency`, `deduplicate`, `skipLarger` y `firstFrame`. Usa `firstFrame` solo si se solicitó una extracción estática.
+
+La CLI admite `--summary` para totales y errores o `--jsonl` para eventos de conversión (`started`, `image`, `finished`). Revisa `targetMet` y `omitted` en cada variante. En `summary`, `writtenBytes` incluye resultados nuevos y copias. `deliveryBytes` suma resultados nuevos, variantes reutilizadas y fuentes retenidas si se omitieron todas las variantes. `reusedVariants` cuenta las variantes ya guardadas y verificadas al reanudar.
 
 ```json
 {
@@ -115,9 +119,9 @@ El escaneo omite las carpetas `optimized/` y `originals/` de lotes anteriores, q
 
 ### Estimar antes de convertir
 
-`jammm_estimate` (o `jammm webp ./fotos --estimate --ai`) responde cuánto se ahorraría sin escribir nada. Codifica `sample` imágenes repartidas por el lote y aplica esa proporción a los bytes originales totales. Lee estos campos de `estimate`:
+`jammm_estimate` agrupa la muestra por formato, peso y resolución. Usa `"all": true` o `--estimate --all` para medir cada archivo. Lee `sample[].measurements` por variante. Evita asignar el porcentaje global a imágenes sin medir. Revisa `lowCoverage`, `planErrors` y `outputConflict` antes de convertir.
 
-- `exact`: `true` si se codificaron todas las imágenes. Entonces `estimatedOptimizedBytes` es el valor real que dará `jammm_optimize`.
+- `exact` indica cobertura completa sin fallos. Compara `estimatedOptimizedBytes` con `summary.deliveryBytes` en una conversión nueva.
 - `sampleFraction`: parte de los bytes originales que cubre la muestra. Cuanto menor sea, menos fiable es la extrapolación, sobre todo si las imágenes son muy distintas entre sí.
 - `estimatedOptimizedBytes` y `estimatedReductionPercent`: el resultado. Preséntalos como una estimación cuando `exact` sea `false`.
 - `sample`: las imágenes medidas, con sus bytes. `"detail": "summary"` la omite.
@@ -125,9 +129,9 @@ El escaneo omite las carpetas `optimized/` y `originals/` de lotes anteriores, q
 
 ### Progreso y cancelación
 
-Si la petición `tools/call` de `jammm_optimize` incluye `_meta.progressToken`, el servidor envía `notifications/progress` con `progress` (imágenes terminadas), `total` y `message` (la imagen). Sin token no envía nada. `jammm_plan` y `jammm_estimate` son rápidos y no emiten progreso.
+Con `_meta.progressToken`, `jammm_optimize` envía `notifications/progress` con `progress`, `total` y `message`. Los clientes lentos pueden perder eventos intermedios. La cola admite hasta 64 peticiones pendientes.
 
-Para cancelar, envía `notifications/cancelled` con el `requestId` de la llamada. El servidor comprueba la cancelación antes de empezar cada imagen. La imagen en curso termina y se publica completa, así que no quedan archivos a medias. Las pendientes no se procesan, y **el servidor no responde a la petición cancelada**, como indica el protocolo. Los archivos ya escritos permanecen. Si el cliente necesita saber qué se hizo, puede ejecutar `jammm_plan` o revisar la carpeta de salida. En la CLI y en los informes JSON, `summary.skipped` y `summary.cancelled` indican las imágenes que no llegaron a empezar, y `total` las incluye.
+Envía `notifications/cancelled` con el `requestId` de la llamada. El servidor comprueba la señal durante el escaneo, la planificación, la estimación y entre codificaciones. Las solicitudes canceladas quedan sin respuesta. Los archivos publicados se conservan. Usa `jammm_plan` con `resume: true` y los mismos ajustes para revisar lo pendiente. En la CLI se cancela con Ctrl+C.
 
 El servidor admite `initialize`, `ping`, `tools/list` y `tools/call`. Cada llamada devuelve los datos en `structuredContent` y una copia en `content` para clientes que leen texto. Revisa `isError` antes de indicar que el lote terminó correctamente. Las solicitudes se procesan en serie y el paralelismo se aplica dentro de cada lote. La entrada se lee en un hilo aparte para poder recibir cancelaciones mientras una herramienta trabaja. Consulta las especificaciones de [transporte](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) y [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
 

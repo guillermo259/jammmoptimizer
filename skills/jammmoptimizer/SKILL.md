@@ -11,6 +11,8 @@ Usa las herramientas MCP de JammmOptimizer si están conectadas a la carpeta del
 
 Identifica la carpeta de entrada y limita el lote a las imágenes solicitadas. El escaneo incluye subcarpetas y omite las carpetas `optimized/` y `originals/` de lotes anteriores, marcadas por JammmOptimizer. Usa `--include-generated` o `includeGenerated: true` solo si el usuario pide reprocesarlas. Usa rutas explícitas. Elige un destino distinto para cada configuración y conserva los originales según la petición. Solo usa `--overwrite` cuando el usuario haya autorizado reemplazar resultados anteriores.
 
+Usa `--file` y `--exclude` para seleccionar, `--estimate --all` para medir cada imagen y `--summary` para totales y errores. Comprueba `targetMet` si hay un peso objetivo. Tras una interrupción usa `--resume` con los mismos ajustes. Usa `--first-frame` solo si el usuario quiere una imagen fija.
+
 Si el usuario pide una simulación o quieres revisar los destinos, usa `jammm_plan` o el siguiente comando adaptado al lote.
 
 ```bash

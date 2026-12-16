@@ -93,7 +93,11 @@ Restart the client if it requires it. Installing the CLI leaves the server avail
 | `jammm_estimate` | Estimates the savings by encoding a sample. It writes no results. Accepts `sample` (1 to 200, 5 by default). |
 | `jammm_optimize` | Generates the files and returns the measured report. It sends progress and supports cancellation. |
 
-The last three tools accept the same arguments. Only `input` is required. To process the root itself, use `"input": "."`.
+The three batch tools require `input`. Use `"input": "."` for the server root. Use `files` and `exclude` for arrays of input-relative paths. Only `jammm_estimate` accepts `sample` or `all`. Only planning and conversion accept `resume`.
+
+Set `preset` to `fast`, `balanced` or `maximum`. Supply `targetSize` and `memoryLimit` in integer bytes. `minQuality` requires a target. `minSaving` is a percentage. Other switches include `autoConcurrency`, `deduplicate`, `skipLarger` and `firstFrame`. Only use `firstFrame` when a static extraction was requested.
+
+The CLI accepts `--summary` for totals and errors or `--jsonl` for conversion events (`started`, `image`, `finished`). Inspect `targetMet` and `omitted` on each variant. In `summary`, `writtenBytes` includes new outputs and backups. `deliveryBytes` counts new outputs, reused variants and sources retained when every variant was skipped. `reusedVariants` counts previously saved variants verified by `resume`.
 
 ```json
 {
@@ -115,9 +119,9 @@ The scan skips the `optimized/` and `originals/` folders of earlier batches, whi
 
 ### Estimate before converting
 
-`jammm_estimate` (or `jammm webp ./photos --estimate --ai`) answers how much would be saved without writing anything. It encodes `sample` images spread across the batch and applies that ratio to the total original bytes. Read these fields of `estimate`:
+`jammm_estimate` groups the sample by format, byte size and resolution. Use `"all": true` or `--estimate --all` to measure every file. Read `sample[].measurements` for each variant. Never assign the batch ratio to an unmeasured image. Check `lowCoverage`, `planErrors` and `outputConflict` before converting.
 
-- `exact`: `true` if every image was encoded. Then `estimatedOptimizedBytes` is the real value `jammm_optimize` will give.
+- `exact` indicates full coverage without failures. Compare `estimatedOptimizedBytes` with `summary.deliveryBytes` on a fresh conversion.
 - `sampleFraction`: the share of the original bytes the sample covers. The lower it is, the less reliable the extrapolation, especially if the images differ a lot.
 - `estimatedOptimizedBytes` and `estimatedReductionPercent`: the result. Present them as an estimate when `exact` is `false`.
 - `sample`: the measured images, with their bytes. `"detail": "summary"` omits it.
@@ -125,9 +129,9 @@ The scan skips the `optimized/` and `originals/` folders of earlier batches, whi
 
 ### Progress and cancellation
 
-If the `tools/call` request of `jammm_optimize` includes `_meta.progressToken`, the server sends `notifications/progress` with `progress` (finished images), `total` and `message` (the image). Without a token it sends nothing. `jammm_plan` and `jammm_estimate` are fast and emit no progress.
+With `_meta.progressToken`, `jammm_optimize` sends `notifications/progress` with `progress`, `total` and `message`. Slow clients can miss intermediate events. The request queue accepts up to 64 pending requests.
 
-To cancel, send `notifications/cancelled` with the `requestId` of the call. The server checks for cancellation before starting each image. The image in progress finishes and is published whole, so no half-written files remain. Pending images are not processed, and **the server does not answer the cancelled request**, as the protocol says. Files already written remain. If the client needs to know what was done, it can run `jammm_plan` or inspect the output folder. In the CLI and in JSON reports, `summary.skipped` and `summary.cancelled` show the images that never started, and `total` includes them.
+Send `notifications/cancelled` with the call's `requestId`. The server checks during scans, planning, estimation and between encodes. Cancelled requests receive no response. Completed files remain. Run `jammm_plan` with `resume: true` and the same settings to inspect pending work. Ctrl+C requests cancellation from the CLI.
 
 The server supports `initialize`, `ping`, `tools/list` and `tools/call`. Each call returns the data in `structuredContent` and a copy in `content` for clients that read text. Check `isError` before saying the batch finished correctly. Requests are processed in series and parallelism applies inside each batch. Input is read on a separate thread so cancellations can arrive while a tool is working. See the [transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) and [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) specifications.
 

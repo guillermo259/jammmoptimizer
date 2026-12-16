@@ -11,7 +11,6 @@ use std::{
 };
 
 pub mod release;
-pub mod sha256;
 pub mod uninstall;
 pub mod update;
 

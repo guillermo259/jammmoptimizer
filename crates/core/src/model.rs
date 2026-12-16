@@ -21,6 +21,9 @@ pub struct Variant {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Success {
+    pub reused: usize,
+    pub reused_bytes: u64,
+    pub deduplicated_variants: usize,
     pub original_dest: Option<PathBuf>,
     pub source_width: u32,
     pub variants: Vec<Variant>,
@@ -54,6 +57,9 @@ pub struct Summary {
     pub failed: usize,
     pub failed_bytes: u64,
     pub omitted_variants: usize,
+    pub reused_variants: usize,
+    pub reused_bytes: u64,
+    pub deduplicated_variants: usize,
     pub retained_bytes: u64,
     pub backup_bytes: u64,
     pub delivery_bytes: u64,
@@ -93,37 +99,47 @@ impl Summary {
             ..Self::default()
         };
         for item in results {
-            let bytes = item.original_bytes.unwrap_or(0);
-            match &item.outcome {
-                Outcome::Success(ok) => {
-                    s.processed += 1;
-                    s.omitted_variants += ok.variants.iter().filter(|v| v.omitted).count();
-                    s.unmet_targets += ok
-                        .variants
-                        .iter()
-                        .filter(|v| v.target_met == Some(false))
-                        .count();
-                    if ok.original_dest.is_some() {
-                        s.backup_bytes += bytes;
-                    }
-                    if ok.variants_created == 0 {
-                        s.retained_bytes += bytes;
-                    }
-                    s.original_bytes += bytes;
-                    s.optimized_bytes += ok.optimized_bytes;
-                    s.variants_created += ok.variants_created;
+            s.record(item);
+        }
+        s.finish();
+        s
+    }
+    pub(crate) fn record(&mut self, item: &ImageResult) {
+        let bytes = item.original_bytes.unwrap_or(0);
+        match &item.outcome {
+            Outcome::Success(ok) => {
+                self.reused_variants += ok.reused;
+                self.reused_bytes += ok.reused_bytes;
+                self.deduplicated_variants += ok.deduplicated_variants;
+                self.processed += 1;
+                self.omitted_variants += ok.variants.iter().filter(|v| v.omitted).count();
+                self.unmet_targets += ok
+                    .variants
+                    .iter()
+                    .filter(|v| v.target_met == Some(false))
+                    .count();
+                if ok.original_dest.is_some() {
+                    self.backup_bytes += bytes;
                 }
-                Outcome::Failure { .. } => {
-                    s.failed += 1;
-                    s.failed_bytes += bytes;
+                if ok.variants_created == 0 && ok.reused == 0 {
+                    self.retained_bytes += bytes;
                 }
+                self.original_bytes += bytes;
+                self.optimized_bytes += ok.optimized_bytes;
+                self.variants_created += ok.variants_created;
+            }
+            Outcome::Failure { .. } => {
+                self.failed += 1;
+                self.failed_bytes += bytes;
             }
         }
-        s.delivery_bytes = s.optimized_bytes + s.retained_bytes;
+    }
+    pub(crate) fn finish(&mut self) {
+        let s = self;
+        s.delivery_bytes = s.optimized_bytes + s.retained_bytes + s.reused_bytes;
         s.written_bytes = s.optimized_bytes + s.backup_bytes;
         s.reduction_percent =
             (s.original_bytes > 0).then(|| reduction(s.original_bytes, s.delivery_bytes));
-        s
     }
 }
 

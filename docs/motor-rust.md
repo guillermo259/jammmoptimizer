@@ -54,7 +54,13 @@ Los errores del motor son texto para personas y salen en español o en inglés. 
 | `image` | `completed`, `total`, `result` | Actualizar el progreso y mostrar variantes o un error |
 | `finished` | `summary` | Presentar tamaños, recuentos y ahorro total |
 
-`optimize_with(opciones, &cancel, notificar)` hace lo mismo que `optimize` y permite cancelar desde otro hilo poniendo `cancel` en `true`. La comprobación es por imagen: la que está en curso termina y se publica entera, y las pendientes se cuentan en `summary.skipped` y `summary.cancelled`. `estimate(opciones, muestra)` codifica hasta 200 imágenes en una carpeta temporal y devuelve el ahorro estimado sin escribir en la salida; es exacto si la muestra cubre todo el lote.
+`preview_with`, `estimate_with` y `optimize_with` aceptan un `AtomicBool` compartido. La cancelación es cooperativa durante el escaneo, la planificación y entre codificaciones. Las llamadas nativas en curso terminan primero. Una cancelación antes de procesar puede devolver un error. Durante el procesamiento revisa `summary.cancelled` y `summary.skipped`. Activa `options.summary_only` para conservar solo las filas fallidas del plan y la conversión.
+
+### Catálogo y vistas previas
+
+Ejecuta `catalog(options, &cancel, receive)` fuera del hilo de interfaz. Cada `Source` incluye ruta relativa, peso y metadatos o un error. Pasa las rutas seleccionadas a `options.files` para evitar nuevos escaneos. El motor guarda hasta 8192 cabeceras por ruta, tamaño y fecha de modificación. `estimate_with(options, None, &cancel)` mide todos los archivos seleccionados. Mantén separada la estimación global de las mediciones de cada tarjeta.
+
+Crea un `ThumbnailCache::new(presupuesto_en_bytes)` por sesión. `preview(path, &options, width, view, &cancel)` devuelve un PNG temporal. `View::Original` y `View::Compressed` trabajan al tamaño de la tarjeta. `View::Variant(ancho)` codifica la variante real antes de reducirla para mostrarla. Lee el archivo antes de que se expulse o se cierre la caché. Prioriza las tarjetas visibles y cancela solicitudes obsoletas desde el cliente. `options.resume` verifica los archivos ya guardados con el registro de cada fuente en `.jammm-resume/`. Se comparan metadatos y ajustes. Un cambio que conserve tamaño y fecha de modificación puede pasar inadvertido.
 
 Los eventos se entregan en serie. El orden de finalización depende del tiempo que tarde cada imagen. El [informe](../crates/core/src/model.rs) conserva los resultados ordenados por ruta, las opciones, los tamaños normalizados y el resumen. Las rutas conflictivas y los errores de configuración devuelven `Err` y pueden terminar el lote antes de `finished`. Un archivo corrupto produce un resultado con `error` y el resto continúa. Revisa `summary.failed` incluso si la función devolvió `Ok`.
 

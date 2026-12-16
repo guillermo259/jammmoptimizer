@@ -434,3 +434,60 @@ fn estimate_tool_reports_an_error_when_a_sample_image_fails() {
         "roto.png"
     );
 }
+
+#[test]
+fn estimate_all_and_resume_in_summary() {
+    let tmp = TempDir::new().unwrap();
+    images(tmp.path(), 3);
+    let mut session = Session::start(tmp.path());
+    session.send(&tool_call(2,"jammm_estimate",json!({"input":"fotos","all":true,"detail":"summary","preset":"fast","memoryLimit":64000000,"deduplicate":true,"targetSize":150000})));
+    let row = session.next();
+    let data = payload(&row);
+    assert_eq!(data["estimate"]["exact"], true, "{row}");
+    assert_eq!(data["estimate"]["sampledImages"], 3);
+    assert!(data["estimate"].get("sample").is_none());
+    for id in [3, 4] {
+        session.send(&tool_call(id,"jammm_optimize",json!({"input":"fotos","resume":true,"detail":"summary","sizes":"480,800","deduplicate":true})));
+        let row = session.next();
+        let data = payload(&row);
+        assert_eq!(
+            data["summary"]["reusedVariants"],
+            if id == 3 { 0 } else { 3 },
+            "{row}"
+        );
+        assert!(data["errors"].as_array().unwrap().is_empty());
+    }
+    session.finish();
+}
+
+#[cfg(unix)]
+#[test]
+fn unrepresentable_name_reports_a_row_error_and_server_stays_available() {
+    use std::os::unix::ffi::OsStrExt;
+    let tmp = TempDir::new().unwrap();
+    images(tmp.path(), 1);
+    fs::write(
+        tmp.path()
+            .join("fotos")
+            .join(std::ffi::OsStr::from_bytes(b"bad-\xff.jpg")),
+        JPEG,
+    )
+    .unwrap();
+    let replies = call(
+        tmp.path(),
+        &[
+            request(
+                0,
+                "initialize",
+                json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}),
+            ),
+            tool_call(1, "jammm_plan", json!({"input":"fotos","detail":"summary"})),
+            request(2, "ping", json!({})),
+        ],
+    );
+    let data = payload(&replies[1]);
+    assert_eq!(data["summary"]["total"], 2);
+    assert_eq!(data["summary"]["failed"], 1);
+    assert_eq!(data["errors"].as_array().unwrap().len(), 1);
+    assert_eq!(replies[2]["result"], json!({}));
+}

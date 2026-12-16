@@ -194,6 +194,23 @@ jammm [formato] [carpeta] [opciones]
 
 Para la lista completa, ejecuta `jammm --help`.
 
+### Medir y optimizar un lote
+
+Desde la carpeta de fotos puedes comparar el peso de cada variante antes de guardarla. El segundo comando aplica los mismos ajustes.
+
+```bash
+jammm webp -q 80 --sizes 480,800 --preset balanced --target-size 150kb --min-quality 50 --estimate --all
+jammm webp -q 80 --sizes 480,800 --preset balanced --target-size 150kb --min-quality 50
+```
+
+- **Medición.** `--estimate` toma una muestra agrupada por formato, peso y resolución. `--all` mide cada imagen, incluso en lotes de más de 200 archivos. Usa temporales y puede tardar tanto como convertir. Los errores dejan la estimación parcial. Un conflicto de destino se comunica por separado.
+- **Compresión.** `--preset fast` prioriza la velocidad, `balanced` ofrece un término medio y `maximum` mantiene el esfuerzo predeterminado. En WebP, JPEG y AVIF, `--target-size` busca una calidad entre `--min-quality` (1 por defecto) y `-q`. Acepta bytes enteros o sufijos KB, MB y GB decimales. Si no alcanza el objetivo, avisa y conserva el candidato más pequeño de los probados.
+- **Ahorro.** `--skip-larger` omite variantes que no ahorren bytes. `--min-saving 10` exige un ahorro mínimo del 10 % por variante. Si se omiten todas, se cuenta el peso de la fuente y se deja en su sitio. `--deduplicate` guarda solo el primer nombre por ancho efectivo. Sin esta opción, los nombres repetidos en ancho comparten la codificación.
+- **Selección.** Repite `--file portada.jpg --file galeria/01.png` o excluye rutas con `--exclude borradores`. Usa rutas relativas a la entrada. Para animaciones y archivos multipágina se requiere `--first-frame` y un decodificador compatible. El resultado es estático.
+- **Recursos.** `-c auto --memory-limit 512mb` ajusta el paralelismo según los procesadores, el formato y la imagen de mayor resolución. El presupuesto es orientativo. Siempre hay al menos un trabajador.
+- **Recuperación.** Pulsa Ctrl+C para cancelar. Repite el comando con `--resume` para completar lo pendiente. Conserva `.jammm-resume/` en la salida. Se verifican la configuración, las versiones, las rutas, los tamaños y las fechas de modificación. Si hay discrepancias, elige otro destino. `--resume` es incompatible con `--overwrite` y `--estimate`.
+- **Automatización.** `--summary` devuelve totales y errores en JSON. `--jsonl` emite un evento por línea durante la conversión. Úsalo por separado de `--ai` y `--summary`.
+
 ### Idioma
 
 Los mensajes salen en español o en inglés según el idioma de tu máquina, sin que tengas que configurar nada. `jammm` mira, en este orden, `JAMMM_LANG`, `LC_ALL`, `LC_MESSAGES` y `LANG`, y en Windows el idioma del usuario. Si el valor empieza por `es` usa español. Con cualquier otro, o sin configuración, usa inglés.
@@ -230,7 +247,7 @@ Para un agente, `jammm --capabilities` describe formatos y opciones en JSON, y `
 }
 ```
 
-El servidor ofrece `jammm_capabilities`, `jammm_plan`, `jammm_estimate` y `jammm_optimize`. Con `"detail": "summary"` recibes solo el resumen en lotes grandes. `jammm_estimate` calcula el ahorro codificando una muestra, sin escribir nada. `jammm_optimize` envía `notifications/progress` si la petición lleva `_meta.progressToken`, y se detiene entre imágenes al recibir `notifications/cancelled`. Consulta la [guía de agentes y MCP](docs/agentes.md), la [Skill para Codex](skills/jammmoptimizer/SKILL.md) y las [instrucciones para agentes](AGENTS.md). Hay versión en inglés de cada una: [guía](docs/agents.en.md), [Skill](skills/jammmoptimizer/SKILL.en.md) y [instrucciones](AGENTS.en.md).
+El servidor ofrece `jammm_capabilities`, `jammm_plan`, `jammm_estimate` y `jammm_optimize`. Con `"detail": "summary"` recibes solo el resumen en lotes grandes. `jammm_estimate` calcula el ahorro codificando una muestra, sin escribir nada. `jammm_optimize` envía `notifications/progress` si la petición lleva `_meta.progressToken`, y comprueba la cancelación durante el lote al recibir `notifications/cancelled`. Consulta la [guía de agentes y MCP](docs/agentes.md), la [Skill para Codex](skills/jammmoptimizer/SKILL.md) y las [instrucciones para agentes](AGENTS.md). Hay versión en inglés de cada una: [guía](docs/agents.en.md), [Skill](skills/jammmoptimizer/SKILL.en.md) y [instrucciones](AGENTS.en.md).
 
 ### Solución de problemas
 
@@ -263,6 +280,8 @@ Consulta [CHANGELOG.md](CHANGELOG.md) para el historial completo.
 - [x] Progreso y cancelación en MCP
 - [x] Estimación de compresión para agentes (`--estimate`, `jammm_estimate`)
 - [x] Interfaz y documentación en español e inglés según el idioma de la máquina
+- [x] Estimación individual, perfiles, cancelación en consola y reanudación
+- [x] Catálogo y caché de vistas previas del motor
 - [ ] Interfaz de escritorio con Tauri
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
