@@ -4,7 +4,7 @@ mod options;
 mod paths;
 mod process;
 mod vips;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 pub use model::*;
 pub use options::*;
 pub use paths::OUTPUT_MARKER;
@@ -16,7 +16,15 @@ pub fn libvips_version() -> Result<String> {
 pub use process::{Plan, Target};
 use rayon::prelude::*;
 use serde::Serialize;
-use std::{fs, path::PathBuf, sync::Mutex, time::Instant};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
+};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,7 +130,20 @@ fn prepare(mut options: Options, mut notify: impl FnMut(Progress<'_>)) -> Result
 
 /// Procesa el lote de forma bloqueante. El consumidor recibe eventos en serie
 /// desde los trabajadores, con resultados finales ordenados por ruta.
-pub fn optimize(options: Options, mut notify: impl FnMut(Progress<'_>) + Send) -> Result<Report> {
+pub fn optimize(options: Options, notify: impl FnMut(Progress<'_>) + Send) -> Result<Report> {
+    optimize_with(options, &AtomicBool::new(false), notify)
+}
+
+/// Igual que [`optimize`], pero se puede cancelar desde otro hilo activando `cancel`.
+///
+/// La cancelación es cooperativa y se comprueba antes de empezar cada imagen. Una imagen
+/// en curso termina y se publica completa, y las pendientes se cuentan en `summary.skipped`.
+/// La fase de escaneo y planificación no se interrumpe.
+pub fn optimize_with(
+    options: Options,
+    cancel: &AtomicBool,
+    mut notify: impl FnMut(Progress<'_>) + Send,
+) -> Result<Report> {
     let start = Instant::now();
     let Batch {
         options,
@@ -132,14 +153,17 @@ pub fn optimize(options: Options, mut notify: impl FnMut(Progress<'_>) + Send) -
     } = prepare(options, &mut notify)?;
     let total = jobs.len();
     // Marca antes de escribir para proteger también las salidas parciales
-    // si el proceso se interrumpe.
-    if total > 0 {
+    // si el proceso se interrumpe. Un lote cancelado antes de empezar no escribe nada.
+    if total > 0 && !cancel.load(Ordering::Relaxed) {
         paths::mark_output(&options)?;
     }
     let progress = Mutex::new((0, &mut notify));
     let results = pool.install(|| {
         jobs.into_par_iter()
-            .map(|(relative_path, original_bytes, plan)| {
+            .filter_map(|(relative_path, original_bytes, plan)| {
+                if cancel.load(Ordering::Relaxed) {
+                    return None;
+                }
                 let result = plan.and_then(|plan| {
                     process::process(
                         plan,
@@ -167,16 +191,165 @@ pub fn optimize(options: Options, mut notify: impl FnMut(Progress<'_>) + Send) -
                     total,
                     result: &row,
                 });
-                row
+                Some(row)
             })
             .collect::<Vec<_>>()
     });
-    let summary = Summary::new(&options, &results, start.elapsed().as_secs_f64());
+    let skipped = total - results.len();
+    let summary = Summary::new(&options, &results, skipped, start.elapsed().as_secs_f64());
     notify(Progress::Finished { summary: &summary });
     Ok(Report {
         options,
         sizes,
         results,
         summary,
+    })
+}
+
+/// Máximo de imágenes que puede codificar una estimación.
+pub const MAX_SAMPLE: usize = 200;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SampledImage {
+    pub relative_path: PathBuf,
+    pub original_bytes: u64,
+    pub optimized_bytes: u64,
+    pub variants: usize,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Estimate {
+    pub options: Options,
+    /// Imágenes con un plan válido.
+    pub total_images: usize,
+    /// Imágenes cuyo plan falló y que no entran en la estimación.
+    pub failed: usize,
+    pub variants_planned: usize,
+    pub total_original_bytes: u64,
+    pub sample_requested: usize,
+    pub sampled_images: usize,
+    pub sample_failed: usize,
+    pub sample_original_bytes: u64,
+    pub sample_optimized_bytes: u64,
+    /// Parte de los bytes originales que cubre la muestra, de 0 a 1.
+    pub sample_fraction: Option<f64>,
+    /// `true` si se codificaron todas las imágenes: el resultado coincide con el de `optimize`.
+    pub exact: bool,
+    pub estimated_optimized_bytes: Option<u64>,
+    pub estimated_reduction_percent: Option<f64>,
+    pub sample: Vec<SampledImage>,
+}
+
+/// Posiciones repartidas de forma uniforme y determinista dentro de `total` elementos.
+fn pick_indices(total: usize, wanted: usize) -> Vec<usize> {
+    if wanted >= total {
+        return (0..total).collect();
+    }
+    (0..wanted)
+        .map(|i| (2 * i + 1) * total / (2 * wanted))
+        .collect()
+}
+
+/// Estima el ahorro codificando una muestra de imágenes en una carpeta temporal.
+///
+/// No escribe en la carpeta de salida ni crea marcadores. Con una muestra que cubre todo el
+/// lote el resultado es exacto. En otro caso extrapola la proporción medida a los bytes
+/// originales totales, y el error depende de cuánto se parezcan las imágenes entre sí.
+pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
+    ensure!(
+        (1..=MAX_SAMPLE).contains(&sample),
+        "--sample requiere un entero entre 1 y {MAX_SAMPLE}"
+    );
+    let Batch {
+        options,
+        pool,
+        jobs,
+        ..
+    } = prepare(options, |_| {})?;
+    let planned: Vec<(&PathBuf, u64, &Plan)> = jobs
+        .iter()
+        .filter_map(|(path, bytes, plan)| {
+            plan.as_ref()
+                .ok()
+                .map(|plan| (path, bytes.unwrap_or_default(), plan))
+        })
+        .collect();
+    let failed = jobs.len() - planned.len();
+    let total_original_bytes: u64 = planned.iter().map(|(_, bytes, _)| bytes).sum();
+    let variants_planned: usize = planned.iter().map(|(_, _, plan)| plan.targets.len()).sum();
+    let picks = pick_indices(planned.len(), sample);
+    let scratch = tempfile::tempdir().context("No se pudo crear una carpeta temporal")?;
+    let extension = options.format.extension();
+    let rows: Vec<Result<SampledImage>> = pool.install(|| {
+        picks
+            .par_iter()
+            .map(|&index| {
+                let (path, original_bytes, plan) = planned[index];
+                let source = options.input.join(path);
+                let mut optimized_bytes = 0;
+                for (variant, target) in plan.targets.iter().enumerate() {
+                    let dest = scratch
+                        .path()
+                        .join(format!("{index}-{variant}.{extension}"));
+                    vips::encode(
+                        &source,
+                        &dest,
+                        target.planned_width,
+                        options.format,
+                        options.quality,
+                    )?;
+                    optimized_bytes += fs::metadata(&dest)?.len();
+                    let _ = fs::remove_file(&dest);
+                }
+                Ok(SampledImage {
+                    relative_path: path.clone(),
+                    original_bytes,
+                    optimized_bytes,
+                    variants: plan.targets.len(),
+                })
+            })
+            .collect()
+    });
+    let mut sampled = vec![];
+    let mut sample_failed = 0;
+    for row in rows {
+        match row {
+            Ok(image) => sampled.push(image),
+            Err(_) => sample_failed += 1,
+        }
+    }
+    let sample_original_bytes: u64 = sampled.iter().map(|image| image.original_bytes).sum();
+    let sample_optimized_bytes: u64 = sampled.iter().map(|image| image.optimized_bytes).sum();
+    let exact = !planned.is_empty() && sampled.len() == planned.len();
+    let estimated_optimized_bytes = (sample_original_bytes > 0).then(|| {
+        if exact {
+            sample_optimized_bytes
+        } else {
+            (sample_optimized_bytes as f64 / sample_original_bytes as f64
+                * total_original_bytes as f64)
+                .round() as u64
+        }
+    });
+    Ok(Estimate {
+        total_images: planned.len(),
+        failed,
+        variants_planned,
+        total_original_bytes,
+        sample_requested: sample,
+        sampled_images: sampled.len(),
+        sample_failed,
+        sample_original_bytes,
+        sample_optimized_bytes,
+        sample_fraction: (total_original_bytes > 0)
+            .then(|| sample_original_bytes as f64 / total_original_bytes as f64),
+        exact,
+        estimated_reduction_percent: estimated_optimized_bytes
+            .filter(|_| total_original_bytes > 0)
+            .map(|bytes| reduction(total_original_bytes, bytes)),
+        estimated_optimized_bytes,
+        sample: sampled,
+        options,
     })
 }

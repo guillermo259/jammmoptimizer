@@ -56,6 +56,9 @@ pub struct Summary {
     pub reduction_percent: Option<f64>,
     pub originals_dir: Option<PathBuf>,
     pub optimized_dir: PathBuf,
+    /// Imágenes encontradas que no llegaron a empezar porque se canceló el lote.
+    pub skipped: usize,
+    pub cancelled: bool,
 }
 
 pub(crate) fn reduction(input: u64, output: u64) -> f64 {
@@ -63,10 +66,17 @@ pub(crate) fn reduction(input: u64, output: u64) -> f64 {
 }
 
 impl Summary {
-    pub(crate) fn new(options: &Options, results: &[ImageResult], elapsed_seconds: f64) -> Self {
+    pub(crate) fn new(
+        options: &Options,
+        results: &[ImageResult],
+        skipped: usize,
+        elapsed_seconds: f64,
+    ) -> Self {
         let mut s = Self {
             elapsed_seconds,
-            total: results.len(),
+            total: results.len() + skipped,
+            skipped,
+            cancelled: skipped > 0,
             originals_dir: options
                 .keep_originals
                 .then(|| options.output.join("originals")),
