@@ -19,8 +19,11 @@ El tercer comando lee las cabeceras de las imágenes y revisa rutas y colisiones
 | `--dry-run` | Planifica destinos. El informe incluye `plannedWidth` y `wasClampedByEnlargement`. |
 | `--ai` | Escribe un único objeto JSON en stdout y omite el progreso. Incluye `schemaVersion`, `success` y los datos de la operación. |
 | `--quiet` | Suprime los mensajes de progreso y el resumen en texto. Conserva los errores y la salida estructurada solicitada. |
+| `--include-generated` | Incluye carpetas marcadas como resultados de lotes anteriores. Por defecto se omiten para no reprocesarlas. |
 
 Para pedir un CSV de la conversión usa `--report-format csv` sin `--ai` ni `--dry-run`. La salida de `--report-format json` sigue disponible para las integraciones anteriores.
+
+Para comprobar la instalación sin modificar archivos, ejecuta `jammm doctor`.
 
 ### Interpretar los resultados
 
@@ -74,11 +77,15 @@ Las dos últimas herramientas aceptan los mismos argumentos. Solo `input` es obl
   "quality": 75,
   "sizes": "480,800",
   "concurrency": 3,
-  "keepOriginals": true
+  "keepOriginals": true,
+  "includeGenerated": false,
+  "detail": "summary"
 }
 ```
 
 El servidor rechaza rutas absolutas y componentes `..`. Por defecto, solicita una salida nueva si los resultados ya existen. Para reemplazarlos se necesitan dos ajustes explícitos, iniciar el servidor con `--allow-overwrite` y enviar `"overwrite": true`. Las colisiones dentro del lote siguen bloqueadas.
+
+El escaneo omite las carpetas de resultados de lotes anteriores que contienen el marcador `.jammmoptimizer-output`. Envía `"includeGenerated": true` solo si el usuario quiere reprocesarlas. El valor predeterminado `"detail": "full"` incluye `results`; `"summary"` lo omite y conserva los totales, las opciones y el ahorro medido. Usa el resumen para lotes grandes.
 
 El servidor admite `initialize`, `ping`, `tools/list` y `tools/call`. Cada llamada devuelve los datos en `structuredContent` y una copia en `content` para clientes que leen texto. Revisa `isError` antes de indicar que el lote terminó correctamente. Las solicitudes se procesan en serie y el paralelismo se aplica dentro de cada lote. Consulta las especificaciones de [transporte](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) y [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
 

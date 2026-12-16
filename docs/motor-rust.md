@@ -33,7 +33,8 @@ El frontend puede enviar un objeto JSON que Serde deserializa como `Options`. El
   "sizes": "1x,2x",
   "concurrency": 3,
   "keepOriginals": true,
-  "overwrite": false
+  "overwrite": false,
+  "includeGenerated": false
 }
 ```
 
