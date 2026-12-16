@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+# Los runners están en inglés, pero se fija para que las rutas de resultados sean estables.
+env:
+  JAMMM_LANG: en
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -39,7 +43,7 @@ jobs:
           cp crates/cli/tests/fixtures/oriented.jpg "$tmp/fotos/"
           (cd "$tmp" && HOME="$tmp/home" bash ./instalar-jammm.sh)
           (cd "$tmp/fotos" && HOME="$tmp/home" "$tmp/home/.local/bin/jammm" webp --sizes 480 --quiet)
-          test -f "$tmp/fotos/resultado/optimized/oriented-480w.webp"
+          test -f "$tmp/fotos/output/optimized/oriented-480w.webp"
           "$tmp/home/.local/bin/jammm" doctor
           rm -rf "$tmp"
 
@@ -97,7 +101,7 @@ jobs:
           $code = $LASTEXITCODE
           Pop-Location
           if ($code -ne 0) { exit $code }
-          if (-not (Test-Path "$photos\resultado\optimized\portada-480w.webp")) {
+          if (-not (Test-Path "$photos\output\optimized\portada-480w.webp")) {
             throw 'No se generó la imagen esperada en Windows.'
           }
 
@@ -152,6 +156,19 @@ jobs:
           if (-not $doctor.success) { throw 'doctor --ai informó un error' }
           if (-not ($doctor.checks | Where-Object { $_.id -eq 'libvips' -and $_.level -eq 'ok' })) { throw 'doctor no cargó libvips' }
 
+          # Idioma: JAMMM_LANG manda, después LANG, y sin variables se usa el idioma de Windows.
+          $help = { param($vars)
+            $saved = @{}
+            foreach ($name in 'JAMMM_LANG', 'LANG', 'LC_ALL', 'LC_MESSAGES') { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $null) }
+            foreach ($key in $vars.Keys) { [Environment]::SetEnvironmentVariable($key, $vars[$key]) }
+            try { return ((& $exe --help) -join "`n") } finally { foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) } }
+          }
+          if ((& $help @{ JAMMM_LANG = 'es' }) -notmatch 'Ejemplos') { throw 'JAMMM_LANG=es debía dar la ayuda en español' }
+          if ((& $help @{ LANG = 'es_ES.UTF-8' }) -notmatch 'Ejemplos') { throw 'LANG=es_ES debía dar la ayuda en español' }
+          if ((& $help @{ LANG = 'es_ES.UTF-8'; JAMMM_LANG = 'en' }) -notmatch 'Examples') { throw 'JAMMM_LANG=en debía imponerse a LANG' }
+          if ((& $help @{}) -notmatch '(Examples|Ejemplos)') { throw 'La ayuda sin variables no se mostró' }
+          Write-Host "Idioma de Windows: $([Globalization.CultureInfo]::CurrentCulture.Name)"
+
           # Estimación de compresión y progreso por MCP con el ejecutable de Windows.
           $lab = Join-Path $env:RUNNER_TEMP 'jammm-agentes'
           New-Item -ItemType Directory -Force -Path "$lab\fotos" | Out-Null
@@ -162,7 +179,7 @@ jobs:
           $estimate = Get-Json $exe @('webp', '--estimate', '--sample', '5', '--ai')
           Pop-Location
           if (-not $estimate.estimate.exact -or $estimate.estimate.totalImages -ne 2) { throw 'La estimación debía ser exacta con 2 imágenes' }
-          if (Test-Path "$lab\fotos\resultado") { throw 'La estimación no debe escribir resultados' }
+          if ((Test-Path "$lab\fotos\output") -or (Test-Path "$lab\fotos\resultado")) { throw 'La estimación no debe escribir resultados' }
           $requests = @(
             '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}',
             '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"jammm_optimize","_meta":{"progressToken":"win"},"arguments":{"input":"fotos","output":"web","detail":"summary"}}}'
