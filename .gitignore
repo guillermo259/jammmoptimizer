@@ -1,0 +1,25 @@
+node_modules/
+target/
+resultado/
+*.log
+
+# Secretos y configuración local
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*
+
+# Sistema operativo y editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Carpetas de trabajo de agentes
+.kiro/
+.agents/
+.worktrees/

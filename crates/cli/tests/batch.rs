@@ -1,0 +1,233 @@
+use jammmoptimizer_core::{Options, Outcome, optimize};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+use tempfile::{TempDir, tempdir};
+
+const PNG: &[u8] = include_bytes!("fixtures/transparent.png");
+const JPEG: &[u8] = include_bytes!("fixtures/oriented.jpg");
+const TIFF: &[u8] = include_bytes!("fixtures/source.tif");
+
+fn setup() -> TempDir {
+    let dir = tempdir().unwrap();
+    fs::create_dir(dir.path().join("in")).unwrap();
+    dir
+}
+fn cli(dir: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_jammmoptimizer"))
+        .current_dir(dir)
+        .arg("in")
+        .args(args)
+        .output()
+        .unwrap()
+}
+fn json_output(result: &Output) -> Value {
+    serde_json::from_slice(&result.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&result.stderr)))
+}
+
+#[test]
+fn native_help_and_alias() {
+    for binary in [
+        env!("CARGO_BIN_EXE_imgopt"),
+        env!("CARGO_BIN_EXE_jammmoptimizer"),
+    ] {
+        let out = Command::new(binary).arg("--help").output().unwrap();
+        assert!(out.status.success());
+        let help = String::from_utf8(out.stdout).unwrap();
+        for flag in [
+            "--quality",
+            "--sizes",
+            "--format",
+            "--output",
+            "--concurrency",
+            "--report-format",
+            "--no-keep-originals",
+            "--overwrite",
+            "--width",
+        ] {
+            assert!(help.contains(flag))
+        }
+    }
+}
+
+#[test]
+fn invalid_options_before_io() {
+    let tmp = tempdir().unwrap();
+    for args in [
+        ["-q", "0"],
+        ["-q", "101"],
+        ["-w", "0"],
+        ["-c", "0"],
+        ["-f", "gif"],
+        ["-s", "0x"],
+        ["-s", "1x,,2x"],
+        ["-s", "abc"],
+        ["-s", "1e2"],
+        ["-s", "3.5w"],
+        ["--report-format", "xml"],
+    ] {
+        let result = cli(tmp.path(), &args);
+        assert_eq!(result.status.code(), Some(1));
+        assert!(!String::from_utf8_lossy(&result.stderr).contains("no existe"));
+    }
+    assert!(!tmp.path().join("resultado").exists());
+}
+
+#[test]
+fn engine_json_events_and_limits() {
+    let tmp = setup();
+    let in_dir = tmp.path().join("in");
+    let output = in_dir.join("export");
+    fs::write(in_dir.join("a.v2.PNG"), PNG).unwrap();
+    fs::write(in_dir.join("b.JPG"), JPEG).unwrap();
+    fs::write(in_dir.join("c.tiff"), TIFF).unwrap();
+    fs::write(in_dir.join("d.jpg"), b"").unwrap();
+    let opts: Options = serde_json::from_value(json!({"input":in_dir,"output":output,
+        "width":80,"sizes":"0.001x,1X,1.00x,2x,480,0480w", "concurrency":2}))
+    .unwrap();
+    let mut events = vec![];
+    let report = optimize(opts, |event| {
+        events.push(serde_json::to_value(event).unwrap())
+    })
+    .unwrap();
+    assert_eq!(events.len(), 6);
+    assert_eq!(events[0], json!({"event":"started","total":4}));
+    for i in 1..=4 {
+        assert_eq!(events.get(i).unwrap()["completed"], i)
+    }
+    assert_eq!(events[5]["event"], "finished");
+    assert_eq!(report.summary.processed, 3);
+    assert_eq!(report.summary.failed, 1);
+    assert_eq!(report.summary.variants_created, 12);
+    assert_eq!(
+        report.summary.original_bytes,
+        (PNG.len() + JPEG.len() + TIFF.len()) as u64
+    );
+    let Outcome::Success(a) = &report.results[0].outcome else {
+        panic!()
+    };
+    assert_eq!(
+        a.variants.iter().map(|v| v.width).collect::<Vec<_>>(),
+        [1, 80, 160, 180]
+    );
+    assert!(a.was_clamped_by_enlargement);
+    assert_eq!(fs::read(output.join("originals/a.v2.PNG")).unwrap(), PNG);
+    assert!(output.join("optimized/a.v2@2x.webp").is_file());
+    for v in &a.variants {
+        assert_eq!(fs::metadata(&v.path).unwrap().len(), v.optimized_bytes);
+        assert_eq!(
+            v.reduction_percent,
+            (PNG.len() as f64 - v.optimized_bytes as f64) / PNG.len() as f64 * 100.
+        );
+    }
+    assert!(serde_json::to_value(&report).is_ok());
+}
+
+#[test]
+fn nested_output_and_overwrite() {
+    let temp = setup();
+    let root = temp.path();
+    fs::create_dir(root.join("in/sub")).unwrap();
+    fs::write(root.join("in/sub/foto.jpg"), JPEG).unwrap();
+    let mut args = vec![
+        "-o",
+        "in/result [1]",
+        "-s",
+        "0.5x",
+        "-f",
+        "jpg",
+        "--no-keep-originals",
+        "--report-format",
+        "json",
+    ];
+    let out = cli(root, &args);
+    let r = json_output(&out);
+    assert!(out.status.success());
+    let v = &r["results"][0]["variants"][0];
+    assert_eq!(v["width"], 50);
+    assert_eq!(v["height"], 90);
+    let file = root.join("in/result [1]/optimized/sub/foto@0.5x.jpg");
+    assert!(
+        !fs::read(&file)
+            .unwrap()
+            .windows(6)
+            .any(|s| s == b"Exif\0\0")
+    );
+    assert!(!root.join("in/result [1]/originals").exists());
+    fs::write(&file, b"old").unwrap();
+    assert_eq!(cli(root, &args).status.code(), Some(1));
+    assert_eq!(fs::read(&file).unwrap(), b"old");
+    args.push("--overwrite");
+    assert_eq!(json_output(&cli(root, &args))["summary"]["total"], 1);
+    assert!(fs::read(file).unwrap().starts_with(b"\xff\xd8"));
+}
+
+#[test]
+fn codecs_csv_and_errors() {
+    let temp = setup();
+    let root = temp.path();
+    fs::write(root.join("in/a,b.png"), PNG).unwrap();
+    fs::write(root.join("in/x.JPG"), b"corrupt").unwrap();
+    for format in ["avif", "webp", "png", "jpeg"] {
+        let out = cli(
+            root,
+            &["-f", format, "-o", format, "--report-format", "csv"],
+        );
+        assert_eq!(out.status.code(), Some(1));
+        let records: Vec<_> = csv::Reader::from_reader(&out.stdout[..])
+            .records()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(records.len(), 2);
+        assert_eq!(&records[0][0], "a,b.png");
+        assert_eq!(&records[0][3], if format == "png" { "" } else { "75" });
+        assert!(!records[1][10].is_empty());
+        assert!(Path::new(&records[0][1]).is_file());
+        let readback = Command::new(env!("CARGO_BIN_EXE_imgopt"))
+            .current_dir(root)
+            .args([
+                &format!("{format}/optimized"),
+                "-o",
+                "reencoded",
+                "--overwrite",
+                "--report-format",
+                "json",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(json_output(&readback)["summary"]["processed"], 1);
+    }
+}
+
+#[test]
+fn collisions_and_same_directory_are_fatal() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/foto.png"), PNG).unwrap();
+    fs::write(root.join("in/FOTO.jpg"), JPEG).unwrap();
+    for args in [&["--overwrite"][..], &["-o", "in/../in"][..]] {
+        assert_eq!(cli(root, args).status.code(), Some(1));
+        assert!(!root.join("resultado").exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinks_cannot_redirect_output() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/real.png"), PNG).unwrap();
+    std::os::unix::fs::symlink(root.join("in/real.png"), root.join("in/link.png")).unwrap();
+    fs::create_dir(root.join("resultado")).unwrap();
+    std::os::unix::fs::symlink(root.join("in"), root.join("resultado/optimized")).unwrap();
+    assert_eq!(cli(root, &["--overwrite"]).status.code(), Some(1));
+    assert!(!root.join("in/real.webp").exists());
+    assert_eq!(
+        json_output(&cli(root, &["-o", "out", "--report-format", "json"]))["summary"]["total"],
+        1
+    );
+}

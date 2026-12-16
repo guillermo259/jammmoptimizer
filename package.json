@@ -1,0 +1,12 @@
+{
+  "name": "jammmoptimizer",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Acceso opcional a la CLI nativa de JammmOptimizer",
+  "bin": { "jammmoptimizer": "./bin/imgopt.js", "imgopt": "./bin/imgopt.js" },
+  "scripts": {
+    "start": "node ./bin/imgopt.js",
+    "test": "cargo test --workspace --locked"
+  }
+}

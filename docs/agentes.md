@@ -1,0 +1,91 @@
+# Usar JammmOptimizer con agentes de IA
+
+Si el agente tiene acceso a una terminal, puede ejecutar `jammm` y leer un único objeto JSON. Si el cliente admite MCP por entrada y salida estándar, puede iniciar el servidor local y descubrir las herramientas. Ambas rutas usan el motor Rust y trabajan con archivos locales.
+
+## Desde una terminal
+
+```bash
+jammm --version
+jammm --capabilities
+jammm webp ./fotos -o ./web -q 75 --sizes 480,800 --dry-run --ai
+jammm webp ./fotos -o ./web -q 75 --sizes 480,800 --ai
+```
+
+El tercer comando lee las cabeceras de las imágenes y revisa rutas y colisiones sin crear archivos. El cuarto ejecuta la conversión. Usa rutas explícitas para delimitar el trabajo. Si omites la entrada, la CLI recorre la carpeta actual y sus subcarpetas. La salida predeterminada es `./resultado` respecto de la terminal.
+
+| Opción | Comportamiento |
+|---|---|
+| `--capabilities` | Describe formatos, opciones, valores predeterminados, ejemplos y herramientas MCP sin leer imágenes. |
+| `--dry-run` | Planifica destinos. El informe incluye `plannedWidth` y `wasClampedByEnlargement`. |
+| `--ai` | Escribe un único objeto JSON en stdout y omite el progreso. Incluye `schemaVersion`, `success` y los datos de la operación. |
+| `--quiet` | Suprime los mensajes de progreso y el resumen en texto. Conserva los errores y la salida estructurada solicitada. |
+
+Para pedir un CSV de la conversión usa `--report-format csv` sin `--ai` ni `--dry-run`. La salida de `--report-format json` sigue disponible para las integraciones anteriores.
+
+### Interpretar los resultados
+
+- Una simulación válida incluye `dryRun: true`, `summary.planned`, `summary.failed` y `summary.variantsPlanned`. El ahorro solo se conoce tras codificar.
+- Una conversión incluye `dryRun: false`, `results` y `summary`. Las claves superiores `processed`, `failed`, `variantsCreated`, `originalMB`, `optimizedMB` y `reductionPercent` facilitan un resumen breve. Los MB son decimales.
+- Lee el JSON incluso si la CLI devuelve código 1. `success: false` con `error.message` corresponde a un fallo general. Con `results`, revisa las filas que contienen `error`. Las imágenes correctas ya pueden estar guardadas.
+- El código 0 indica éxito. Si el lote está vacío, `total` es 0 y el ahorro es `null`. Un ahorro negativo significa aumento. Las copias de respaldo quedan fuera de la suma.
+
+## Servidor MCP local
+
+Configura el cliente para iniciar `jammm mcp --root <carpeta>` por **stdio**. El servidor espera mensajes JSON-RPC en su entrada estándar hasta que el cliente cierra la conexión. No abre puertos. Las herramientas reciben rutas relativas a la raíz configurada. La raíz predeterminada es el directorio de trabajo del servidor.
+
+En clientes que admiten la clave `mcpServers`, adapta este ejemplo con la carpeta que contiene tus proyectos.
+
+```json
+{
+  "mcpServers": {
+    "jammmoptimizer": {
+      "command": "jammm",
+      "args": ["mcp", "--root", "/home/usuario/Imagenes"]
+    }
+  }
+}
+```
+
+Si el cliente no hereda el PATH, usa la ruta completa al ejecutable. En Windows, por ejemplo, puedes usar `"command": "C:/Users/Ana/AppData/Local/Programs/JammmOptimizer/jammm.exe"` y `"args": ["mcp", "--root", "C:/Users/Ana/Pictures"]`.
+
+Para clientes que usan TOML con una sección `mcp_servers`, el equivalente es el siguiente.
+
+```toml
+[mcp_servers.jammmoptimizer]
+command = "jammm"
+args = ["mcp", "--root", "/home/usuario/Imagenes"]
+```
+
+Reinicia el cliente si lo requiere. La instalación de la CLI deja el servidor disponible. Cada cliente elige qué carpeta compartir al configurarlo.
+
+| Herramienta | Acción |
+|---|---|
+| `jammm_capabilities` | Recibe `{}` y devuelve capacidades, raíz del servidor y permiso de sobrescritura. |
+| `jammm_plan` | Planifica variantes y revisa conflictos sin escribir. |
+| `jammm_optimize` | Genera los archivos y devuelve el informe medido. |
+
+Las dos últimas herramientas aceptan los mismos argumentos. Solo `input` es obligatorio. Para procesar la propia raíz, usa `"input": "."`.
+
+```json
+{
+  "input": "viaje",
+  "output": "web",
+  "format": "webp",
+  "quality": 75,
+  "sizes": "480,800",
+  "concurrency": 3,
+  "keepOriginals": true
+}
+```
+
+El servidor rechaza rutas absolutas y componentes `..`. Por defecto, solicita una salida nueva si los resultados ya existen. Para reemplazarlos se necesitan dos ajustes explícitos, iniciar el servidor con `--allow-overwrite` y enviar `"overwrite": true`. Las colisiones dentro del lote siguen bloqueadas.
+
+El servidor admite `initialize`, `ping`, `tools/list` y `tools/call`. Cada llamada devuelve los datos en `structuredContent` y una copia en `content` para clientes que leen texto. Revisa `isError` antes de indicar que el lote terminó correctamente. Las solicitudes se procesan en serie y el paralelismo se aplica dentro de cada lote. Consulta las especificaciones de [transporte](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) y [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
+
+## Skill para agentes
+
+La carpeta `skills/jammmoptimizer` contiene `SKILL.md` y los metadatos para Codex. Copia esa carpeta en el directorio de Skills del cliente si deseas que la descubra automáticamente. En Codex, el destino habitual es `~/.codex/skills/jammmoptimizer/`. Para usarla en una conversación nueva, puedes pedir lo siguiente.
+
+> Usa $jammmoptimizer para revisar la carpeta fotos, generar versiones WebP de 480 y 800 píxeles en web y resumir el ahorro y los errores.
+
+La Skill puede usar la CLI directamente aunque el cliente no tenga MCP configurado.

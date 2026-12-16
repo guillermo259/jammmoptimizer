@@ -1,0 +1,4 @@
+interface:
+  display_name: "JammmOptimizer"
+  short_description: "Convierte y comprime carpetas de imágenes locales"
+  default_prompt: "Usa $jammmoptimizer para convertir mis fotos a WebP y resumir el ahorro y los errores del lote."

@@ -1,0 +1,128 @@
+use crate::{Options, Size, model::*, vips};
+use anyhow::{Context, Result};
+use serde::Serialize;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use tempfile::{Builder, TempPath};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Target {
+    #[serde(rename = "path")]
+    pub dest: PathBuf,
+    pub suffix: String,
+    #[serde(rename = "targetWidth")]
+    pub width: Option<u64>,
+    pub planned_width: u32,
+    pub was_clamped_by_enlargement: bool,
+}
+#[derive(Debug, Serialize)]
+pub struct Plan {
+    #[serde(rename = "originalDest")]
+    pub original: Option<PathBuf>,
+    #[serde(rename = "sourceWidth")]
+    pub width: u32,
+    #[serde(rename = "variants")]
+    pub targets: Vec<Target>,
+}
+
+impl Plan {
+    pub fn destinations(&self) -> impl Iterator<Item = &Path> {
+        self.original
+            .iter()
+            .chain(self.targets.iter().map(|v| &v.dest))
+            .map(PathBuf::as_path)
+    }
+}
+
+pub fn prepare(relative: &Path, opts: &Options, sizes: &[Size]) -> Result<Plan> {
+    let width = vips::source_width(&opts.input.join(relative))?;
+    let original = opts
+        .keep_originals
+        .then(|| opts.output.join("originals").join(relative));
+    let dir = opts
+        .output
+        .join("optimized")
+        .join(relative.parent().unwrap());
+    let name = relative.file_stem().unwrap().to_string_lossy();
+    let target = |suffix: &str, requested: Option<u64>| Target {
+        dest: dir.join(format!("{name}{suffix}.{}", opts.format.extension())),
+        suffix: suffix.to_owned(),
+        width: requested,
+        planned_width: requested.unwrap_or(width.into()).min(width.into()) as u32,
+        was_clamped_by_enlargement: requested.is_some_and(|w| w > width.into()),
+    };
+    let mut targets = vec![];
+    if sizes.is_empty() {
+        targets.push(target("", opts.width.map(u64::from)))
+    }
+    for size in sizes {
+        targets.push(target(
+            size.suffix(),
+            Some(size.target(opts.width.unwrap_or(width))?),
+        ));
+    }
+    Ok(Plan {
+        original,
+        width,
+        targets,
+    })
+}
+
+fn stage(dest: &Path) -> Result<TempPath> {
+    let dir = dest.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    let suffix = format!(".{}", dest.extension().unwrap().to_string_lossy());
+    Ok(Builder::new()
+        .prefix(".jammm-")
+        .suffix(&suffix)
+        .tempfile_in(dir)?
+        .into_temp_path())
+}
+
+pub fn process(plan: Plan, relative: &Path, bytes: u64, opts: &Options) -> Result<Success> {
+    let src = opts.input.join(relative);
+    let mut staged = Vec::new();
+    let mut variants = vec![];
+    if let Some(original) = &plan.original {
+        let tmp = stage(original)?;
+        fs::copy(&src, &tmp)?;
+        staged.push((tmp, original.clone()));
+    }
+    for target in plan.targets {
+        let tmp = stage(&target.dest)?;
+        let (width, height) =
+            vips::encode(&src, &tmp, target.planned_width, opts.format, opts.quality)?;
+        let optimized_bytes = fs::metadata(&tmp)?.len();
+        staged.push((tmp, target.dest.clone()));
+        variants.push(Variant {
+            path: target.dest,
+            suffix: target.suffix,
+            target_width: target.width,
+            width,
+            height,
+            was_clamped_by_enlargement: target.was_clamped_by_enlargement,
+            optimized_bytes,
+            reduction_percent: reduction(bytes, optimized_bytes),
+        });
+    }
+    // TempPath limpia automáticamente los temporales si alguna codificación falla.
+    for (tmp, dest) in staged {
+        if opts.overwrite {
+            tmp.persist(&dest)
+        } else {
+            tmp.persist_noclobber(&dest)
+        }
+        .with_context(|| format!("No se pudo guardar {}", dest.display()))?;
+    }
+    Ok(Success {
+        original_dest: plan.original,
+        source_width: plan.width,
+        variants_created: variants.len(),
+        optimized_bytes: variants.iter().map(|v| v.optimized_bytes).sum(),
+        was_clamped_by_enlargement: variants.iter().any(|v| v.was_clamped_by_enlargement),
+        variants,
+    })
+}

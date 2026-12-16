@@ -1,0 +1,26 @@
+{
+  "name": "jammmoptimizer",
+  "version": "1.2.0",
+  "description": "JammmOptimizer convierte, redimensiona y comprime imágenes por lotes con informes de ahorro.",
+  "type": "module",
+  "engines": {
+    "node": "^20.3.0 || >=22"
+  },
+  "bin": {
+    "jammmoptimizer": "./bin/imgopt.js",
+    "imgopt": "./bin/imgopt.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "start": "node ./bin/imgopt.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "commander": "^12.1.0",
+    "glob": "^15.0.5",
+    "sharp": "^0.33.5"
+  }
+}
