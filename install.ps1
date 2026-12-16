@@ -6,12 +6,29 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Idioma de los mensajes: JAMMM_LANG, luego LC_ALL, LC_MESSAGES y LANG, y por último el
+# idioma de Windows. / Message language: JAMMM_LANG, then LC_ALL, LC_MESSAGES and LANG,
+# and finally the Windows language. English when none applies.
+function Get-Lang {
+    if ($env:JAMMM_LANG -match '^(?i)(es|en)([_.@-].*)?$') { return $Matches[1].ToLower() }
+    foreach ($name in 'LC_ALL', 'LC_MESSAGES', 'LANG') {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if ($value) {
+            if ($value -match '^(?i)es([_.@-].*)?$') { return 'es' } else { return 'en' }
+        }
+    }
+    if ([Globalization.CultureInfo]::CurrentCulture.TwoLetterISOLanguageName -eq 'es') { return 'es' }
+    return 'en'
+}
+$lang = Get-Lang
+function Say([string]$es, [string]$en) { if ($lang -eq 'es') { return $es } else { return $en } }
+
 if ($env:OS -ne 'Windows_NT' -or
     ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'AMD64')) {
-    throw 'JammmOptimizer requiere Windows x64.'
+    throw (Say 'JammmOptimizer requiere Windows x64.' 'JammmOptimizer requires Windows x64.')
 }
 if ($Version -ne 'latest' -and $Version -notmatch '^v?[0-9A-Za-z._-]+$') {
-    throw 'Versión inválida. Usa latest o una etiqueta como v1.3.1.'
+    throw (Say 'Versión inválida. Usa latest o una etiqueta como v1.6.0.' 'Invalid version. Use latest or a tag such as v1.6.0.')
 }
 
 $destination = Join-Path $env:LOCALAPPDATA 'Programs\JammmOptimizer'
@@ -19,8 +36,9 @@ $source = $PSScriptRoot
 $temporary = $null
 $files = @('jammm.exe','jammmoptimizer.exe','imgopt.exe','libvips-42.dll',
     'libvips-LICENSES.md','libvips-versions.json','libvips-LICENSE.txt',
-    'README.md','AGENTS.md','LICENSE','THIRD_PARTY_NOTICES.md','docs\agentes.md','docs\motor-rust.md',
-    'skills\jammmoptimizer\SKILL.md','skills\jammmoptimizer\agents\openai.yaml')
+    'README.md','README.en.md','AGENTS.md','AGENTS.en.md','LICENSE','THIRD_PARTY_NOTICES.md',
+    'docs\agentes.md','docs\agents.en.md','docs\motor-rust.md','docs\engine.en.md',
+    'skills\jammmoptimizer\SKILL.md','skills\jammmoptimizer\SKILL.en.md','skills\jammmoptimizer\agents\openai.yaml')
 
 function Test-Bundle([string]$directory) {
     foreach ($file in $files) {
@@ -34,12 +52,12 @@ function Test-Bundle([string]$directory) {
 function Expand-VerifiedArchive([string]$archive, [string]$target) {
     $checksum = "$archive.sha256"
     if (-not (Test-Path -LiteralPath $checksum -PathType Leaf)) {
-        throw "Falta la huella SHA-256 de $archive. Descarga también $checksum."
+        throw (Say "Falta la huella SHA-256 de $archive. Descarga también $checksum." "The SHA-256 checksum of $archive is missing. Download $checksum as well.")
     }
     $expected = (Get-Content -LiteralPath $checksum -Raw).Trim()
     $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
     if ($actual -ine $expected) {
-        throw 'El archivo de Windows no coincide con su huella SHA-256.'
+        throw (Say 'El archivo de Windows no coincide con su huella SHA-256.' 'The Windows package does not match its SHA-256 checksum.')
     }
     Expand-Archive -LiteralPath $archive -DestinationPath $target
 }
@@ -63,8 +81,8 @@ function Test-VersionMatch([string]$directory, [string]$label) {
     $wanted = $Version.TrimStart('v')
     $found = Get-BundleVersion $directory
     if ($found -eq $wanted) { return $true }
-    $shown = if ($found) { $found } else { 'desconocida' }
-    Write-Warning "$label es de la versión $shown y pediste $wanted. Se descargará la release solicitada."
+    $shown = if ($found) { $found } else { Say 'desconocida' 'unknown' }
+    Write-Warning (Say "$label es de la versión $shown y pediste $wanted. Se descargará la release solicitada." "$label is version $shown and you asked for $wanted. The requested release will be downloaded.")
     return $false
 }
 
@@ -72,7 +90,7 @@ try {
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
     [IO.Directory]::CreateDirectory($temporary) | Out-Null
     $use = $null
-    if ((Test-Bundle $source) -and (Test-VersionMatch $source 'La carpeta actual')) {
+    if ((Test-Bundle $source) -and (Test-VersionMatch $source (Say 'La carpeta actual' 'The current folder'))) {
         $use = $source
     }
     if (-not $use) {
@@ -83,7 +101,7 @@ try {
         if ($archive) {
             $local = Join-Path $temporary 'local'
             Expand-VerifiedArchive $archive $local
-            if (Test-VersionMatch $local "El paquete $archive") { $use = $local }
+            if (Test-VersionMatch $local (Say "El paquete $archive" "The package $archive")) { $use = $local }
         }
     }
     if (-not $use) {
@@ -102,11 +120,11 @@ try {
     }
     $source = $use
     if (-not (Test-Bundle $source)) {
-        throw 'Falta algún archivo del paquete. Descarga la release completa de JammmOptimizer para Windows x64.'
+        throw (Say 'Falta algún archivo del paquete. Descarga la release completa de JammmOptimizer para Windows x64.' 'A file is missing from the package. Download the complete JammmOptimizer release for Windows x64.')
     }
     if (Test-Path -LiteralPath $destination) {
         if ((Get-Item -LiteralPath $destination).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "El destino es un enlace. Revisa $destination"
+            throw (Say "El destino es un enlace. Revisa $destination" "The destination is a link. Check $destination")
         }
     }
     foreach ($file in $files) {
@@ -122,8 +140,8 @@ try {
     if (($env:Path -split ';') -notcontains $destination) {
         $env:Path = "$destination;$env:Path"
     }
-    Write-Host "JammmOptimizer instalado en $destination"
-    Write-Host 'Entra en la carpeta de fotos y ejecuta jammm webp -q 75 --sizes 480,800'
+    Write-Host (Say "JammmOptimizer instalado en $destination" "JammmOptimizer installed in $destination")
+    Write-Host (Say 'Entra en la carpeta de fotos y ejecuta jammm webp -q 75 --sizes 480,800' 'Go to your photos folder and run jammm webp -q 75 --sizes 480,800')
 } finally {
     if ($null -ne $temporary -and (Test-Path -LiteralPath $temporary)) {
         Remove-Item -LiteralPath $temporary -Recurse -Force

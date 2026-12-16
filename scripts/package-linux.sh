@@ -8,8 +8,8 @@ if [[ ! -f "$dest/release/libvips-cpp.so.42" ]]; then
 fi
 cargo build --release --locked
 archive="$dest/JammmOptimizer-linux-x86_64.tar.gz"
-tar -czf "$archive" --transform='s|^|JammmOptimizer/|' README.md AGENTS.md LICENSE THIRD_PARTY_NOTICES.md install.sh \
-  docs/agentes.md docs/motor-rust.md skills/jammmoptimizer \
+tar -czf "$archive" --transform='s|^|JammmOptimizer/|' README.md README.en.md AGENTS.md AGENTS.en.md LICENSE THIRD_PARTY_NOTICES.md install.sh \
+  docs/agentes.md docs/agents.en.md docs/motor-rust.md docs/engine.en.md skills/jammmoptimizer \
   -C "$dest/release" jammm jammmoptimizer imgopt libvips-cpp.so.42 libvips-LICENSES.md libvips-versions.json
 
 installer="$dest/instalar-jammm.sh"
