@@ -27,7 +27,7 @@ if ($env:OS -ne 'Windows_NT' -or
     ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'AMD64')) {
     throw (Say 'JammmOptimizer requiere Windows x64.' 'JammmOptimizer requires Windows x64.')
 }
-if ($Version -ne 'latest' -and $Version -notmatch '^v?[0-9A-Za-z._-]+$') {
+if ($Version -ne 'latest' -and $Version -notmatch '^v?[0-9]+\.[0-9]+\.[0-9]+$') {
     throw (Say 'Versión inválida. Usa latest o una etiqueta como v1.6.0.' 'Invalid version. Use latest or a tag such as v1.6.0.')
 }
 
@@ -41,8 +41,9 @@ $files = @('jammm.exe','jammmoptimizer.exe','imgopt.exe','libvips-42.dll',
     'skills\jammmoptimizer\SKILL.md','skills\jammmoptimizer\SKILL.en.md','skills\jammmoptimizer\agents\openai.yaml')
 
 # Historical packages predate the translated documentation and bundled logo.
-function Get-BundleFiles {
-    $bundleVersion = if ($Version -match '^v?[0-9]+\.[0-9]+\.[0-9]+$') { $Version.TrimStart('v') } else { '1.6.1' }
+function Get-BundleFiles([string]$directory) {
+    $bundleVersion = if ($Version -eq 'latest') { Get-BundleVersion $directory } else { $Version.TrimStart('v') }
+    if (-not $bundleVersion) { return }
     foreach ($file in $files) {
         if ([version]$bundleVersion -lt [version]'1.6.0' -and $file -like '*.en.md') { continue }
         if ([version]$bundleVersion -lt [version]'1.6.1' -and $file -like '*.svg') { continue }
@@ -51,7 +52,11 @@ function Get-BundleFiles {
 }
 
 function Test-Bundle([string]$directory) {
-    $required = @(Get-BundleFiles)
+    foreach ($file in $files) {
+        if ($file -like '*.en.md' -or $file -like '*.svg') { continue }
+        if (-not (Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) { return $false }
+    }
+    $required = @(Get-BundleFiles $directory)
     if (-not $required.Count) { return $false }
     foreach ($file in $required) {
         if (-not (Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) {
@@ -142,7 +147,9 @@ try {
             throw (Say "El destino es un enlace. Revisa $destination" "The destination is a link. Check $destination")
         }
     }
-    foreach ($file in (Get-BundleFiles)) {
+    $installFiles = @(Get-BundleFiles $source)
+    if (-not $installFiles.Count) { throw (Say 'No se pudo identificar la versión del paquete.' 'Could not identify the package version.') }
+    foreach ($file in $installFiles) {
         $target = Join-Path $destination $file
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
         Copy-Item -LiteralPath (Join-Path $source $file) -Destination $target -Force
