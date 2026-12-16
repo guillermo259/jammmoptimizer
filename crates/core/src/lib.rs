@@ -218,6 +218,14 @@ pub struct SampledImage {
     pub variants: usize,
 }
 
+/// Imagen de la muestra que no se pudo codificar.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SampleError {
+    pub relative_path: PathBuf,
+    pub error: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Estimate {
@@ -231,6 +239,8 @@ pub struct Estimate {
     pub sample_requested: usize,
     pub sampled_images: usize,
     pub sample_failed: usize,
+    /// Qué imágenes de la muestra fallaron y por qué. Un fallo hace la estimación parcial.
+    pub sample_errors: Vec<SampleError>,
     pub sample_original_bytes: u64,
     pub sample_optimized_bytes: u64,
     /// Parte de los bytes originales que cubre la muestra, de 0 a 1.
@@ -240,6 +250,13 @@ pub struct Estimate {
     pub estimated_optimized_bytes: Option<u64>,
     pub estimated_reduction_percent: Option<f64>,
     pub sample: Vec<SampledImage>,
+}
+
+impl Estimate {
+    /// `false` si falló algún plan o alguna imagen de la muestra: el resultado es parcial.
+    pub fn succeeded(&self) -> bool {
+        self.failed == 0 && self.sample_failed == 0
+    }
 }
 
 /// Posiciones repartidas de forma uniforme y determinista dentro de `total` elementos.
@@ -282,7 +299,7 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
     let picks = pick_indices(planned.len(), sample);
     let scratch = tempfile::tempdir().context("No se pudo crear una carpeta temporal")?;
     let extension = options.format.extension();
-    let rows: Vec<Result<SampledImage>> = pool.install(|| {
+    let rows: Vec<std::result::Result<SampledImage, SampleError>> = pool.install(|| {
         picks
             .par_iter()
             .map(|&index| {
@@ -293,15 +310,19 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
                     let dest = scratch
                         .path()
                         .join(format!("{index}-{variant}.{extension}"));
-                    vips::encode(
+                    let measured = vips::encode(
                         &source,
                         &dest,
                         target.planned_width,
                         options.format,
                         options.quality,
-                    )?;
-                    optimized_bytes += fs::metadata(&dest)?.len();
+                    )
+                    .and_then(|_| Ok(fs::metadata(&dest)?.len()));
                     let _ = fs::remove_file(&dest);
+                    optimized_bytes += measured.map_err(|e| SampleError {
+                        relative_path: path.clone(),
+                        error: format!("{e:#}"),
+                    })?;
                 }
                 Ok(SampledImage {
                     relative_path: path.clone(),
@@ -313,13 +334,14 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
             .collect()
     });
     let mut sampled = vec![];
-    let mut sample_failed = 0;
+    let mut sample_errors = vec![];
     for row in rows {
         match row {
             Ok(image) => sampled.push(image),
-            Err(_) => sample_failed += 1,
+            Err(error) => sample_errors.push(error),
         }
     }
+    let sample_failed = sample_errors.len();
     let sample_original_bytes: u64 = sampled.iter().map(|image| image.original_bytes).sum();
     let sample_optimized_bytes: u64 = sampled.iter().map(|image| image.optimized_bytes).sum();
     let exact = !planned.is_empty() && sampled.len() == planned.len();
@@ -340,6 +362,7 @@ pub fn estimate(options: Options, sample: usize) -> Result<Estimate> {
         sample_requested: sample,
         sampled_images: sampled.len(),
         sample_failed,
+        sample_errors,
         sample_original_bytes,
         sample_optimized_bytes,
         sample_fraction: (total_original_bytes > 0)

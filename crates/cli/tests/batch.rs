@@ -500,3 +500,55 @@ fn a_batch_cancelled_before_starting_writes_nothing() {
     assert_eq!(finished.summary.skipped, 0);
     assert_eq!(finished.summary.processed, 3);
 }
+
+/// PNG con cabecera válida y datos dañados: el plan funciona, la codificación falla.
+fn png_with_corrupt_pixels() -> Vec<u8> {
+    let mut data = PNG.to_vec();
+    let at = data.windows(4).position(|w| w == b"IDAT").unwrap() + 4;
+    for byte in &mut data[at..at + 8] {
+        *byte ^= 0xFF;
+    }
+    data
+}
+
+#[test]
+fn a_failed_sample_image_makes_the_estimate_fail() {
+    // Regresión 1.5.1: la estimación terminaba con código 0 aunque fallara parte de la muestra.
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/ok.jpg"), JPEG).unwrap();
+    fs::write(root.join("in/roto.png"), png_with_corrupt_pixels()).unwrap();
+
+    let plan = json_output(&cli(root, &["--dry-run", "--ai"]));
+    assert_eq!(
+        plan["success"], true,
+        "el plan no detecta el daño: solo falla al codificar"
+    );
+
+    let out = cli(root, &["--estimate", "--sample", "5", "--ai"]);
+    assert_eq!(out.status.code(), Some(1));
+    let report = json_output(&out);
+    assert_eq!(report["success"], false);
+    let estimate = &report["estimate"];
+    assert_eq!(estimate["sampleFailed"], 1);
+    assert_eq!(estimate["exact"], false);
+    assert_eq!(estimate["sampleErrors"][0]["relativePath"], "roto.png");
+    assert!(
+        !estimate["sampleErrors"][0]["error"]
+            .as_str()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        estimate["sampledImages"], 1,
+        "la estimación parcial se conserva"
+    );
+
+    let text = cli(root, &["--estimate", "--sample", "5"]);
+    assert_eq!(text.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&text.stderr).contains("roto.png"));
+    assert!(String::from_utf8_lossy(&text.stdout).contains("parcial"));
+    assert!(!root.join("resultado").exists());
+    // Es coherente con la conversión real del mismo lote.
+    assert_eq!(cli(root, &["-o", "real", "--quiet"]).status.code(), Some(1));
+}

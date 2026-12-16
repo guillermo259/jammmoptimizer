@@ -40,6 +40,9 @@ pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
             e.failed
         );
     }
+    for error in &e.sample_errors {
+        eprintln!("{} · {}", error.relative_path.display(), error.error);
+    }
     if quiet {
         return;
     }
@@ -65,6 +68,8 @@ pub fn estimate(e: &jammmoptimizer_core::Estimate, quiet: bool) {
             change(e.estimated_reduction_percent),
             if e.exact {
                 " (exacto: se codificaron todas)"
+            } else if e.sample_failed > 0 {
+                " (parcial: fallaron imágenes de la muestra)"
             } else {
                 " (aproximado: se extrapoló desde la muestra)"
             }

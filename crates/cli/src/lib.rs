@@ -131,7 +131,7 @@ fn run(input: PathBuf, format: Format, cli: Settings) -> Result<ExitCode> {
         } else {
             report::estimate(&estimate, cli.quiet)
         }
-        return Ok(if estimate.failed == 0 {
+        return Ok(if estimate.succeeded() {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE

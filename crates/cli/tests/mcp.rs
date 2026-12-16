@@ -401,3 +401,34 @@ fn estimate_tool_samples_without_writing() {
         "estimar no escribe resultados"
     );
 }
+
+#[test]
+fn estimate_tool_reports_an_error_when_a_sample_image_fails() {
+    let tmp = TempDir::new().unwrap();
+    images(tmp.path(), 1);
+    let mut broken = include_bytes!("fixtures/transparent.png").to_vec();
+    let at = broken.windows(4).position(|w| w == b"IDAT").unwrap() + 4;
+    for byte in &mut broken[at..at + 8] {
+        *byte ^= 0xFF;
+    }
+    fs::write(tmp.path().join("fotos/roto.png"), broken).unwrap();
+    let responses = call(
+        tmp.path(),
+        &[
+            request(
+                0,
+                "initialize",
+                json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}),
+            ),
+            tool_call(1, "jammm_estimate", json!({"input":"fotos","sample":5})),
+        ],
+    );
+    assert_eq!(responses[1]["result"]["isError"], true);
+    let data = payload(&responses[1]);
+    assert_eq!(data["success"], false);
+    assert_eq!(data["estimate"]["sampleFailed"], 1);
+    assert_eq!(
+        data["estimate"]["sampleErrors"][0]["relativePath"],
+        "roto.png"
+    );
+}

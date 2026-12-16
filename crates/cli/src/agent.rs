@@ -62,7 +62,7 @@ pub fn planned_summary(p: &Preview) -> Value {
 }
 
 pub fn estimated(e: &Estimate) -> Value {
-    json!({"schemaVersion":1,"success":e.failed==0,"dryRun":true,"mode":"estimate","estimate":e})
+    json!({"schemaVersion":1,"success":e.succeeded(),"dryRun":true,"mode":"estimate","estimate":e})
 }
 
 pub fn estimated_summary(e: &Estimate) -> Value {
