@@ -2,6 +2,24 @@
 
 Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y hacia dónde va. Las fechas usan el formato `AAAA-MM-DD`.
 
+## [1.3.1] - 2026-12-16
+
+### Corregido
+
+- El marcador `.jammmoptimizer-output` ya no se escribe en la raíz de la salida. Con `-o clientes/A` sobre `clientes/A/fotos`, el siguiente lote sobre `clientes` omitía toda la carpeta `A`, incluidas sus imágenes originales. Ahora el marcador vive solo en `optimized/` y `originals/`, que son las carpetas que genera el programa.
+- `jammm doctor` carga libvips con el mismo método que una conversión y muestra su versión. Antes solo comprobaba que existiera un archivo y daba por bueno un `JAMMM_LIBVIPS` inexistente. Ahora termina con código 1 si el motor no se puede cargar.
+- `install.ps1 -Version vX.Y.Z` comprueba la versión del paquete local antes de instalarlo. Si no coincide, avisa y descarga la release solicitada.
+- `AGENTS.md` describe la distribución actual por GitHub Releases. `jammm doctor` aparece en `--help` y en `--capabilities`.
+
+### Añadido
+
+- Pruebas de regresión del marcador, de `doctor` con una biblioteca inexistente y del flujo de `-Version` en Windows.
+- Una prueba que compara la lista de archivos de `install.sh` e `install.ps1` con la que usa la CLI, para que no se desincronicen.
+
+### Nota de actualización
+
+Las carpetas de salida creadas con 1.3.0 llevan el marcador en su raíz y 1.3.1 ya no lo reconoce, así que un lote nuevo las procesará una vez más. Usa `--include-generated` solo si quieres hacerlo a propósito.
+
 ## [1.3.0] - 2026-12-16
 
 ### Añadido

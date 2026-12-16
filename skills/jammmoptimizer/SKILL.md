@@ -7,7 +7,7 @@ description: Optimiza carpetas de imágenes locales con JammmOptimizer. Úsala p
 
 Usa las herramientas MCP de JammmOptimizer si están conectadas a la carpeta del usuario. Si trabajas desde una terminal, usa `jammm` con `--ai`. Consulta `jammm_capabilities` o `jammm --capabilities` si necesitas conocer formatos, parámetros o valores predeterminados.
 
-Identifica la carpeta de entrada y limita el lote a las imágenes solicitadas. El escaneo incluye subcarpetas y omite las carpetas de resultados anteriores marcadas por JammmOptimizer. Usa `--include-generated` o `includeGenerated: true` solo si el usuario pide reprocesarlas. Usa rutas explícitas. Elige un destino distinto para cada configuración y conserva los originales según la petición. Solo usa `--overwrite` cuando el usuario haya autorizado reemplazar resultados anteriores.
+Identifica la carpeta de entrada y limita el lote a las imágenes solicitadas. El escaneo incluye subcarpetas y omite las carpetas `optimized/` y `originals/` de lotes anteriores, marcadas por JammmOptimizer. Usa `--include-generated` o `includeGenerated: true` solo si el usuario pide reprocesarlas. Usa rutas explícitas. Elige un destino distinto para cada configuración y conserva los originales según la petición. Solo usa `--overwrite` cuando el usuario haya autorizado reemplazar resultados anteriores.
 
 Si el usuario pide una simulación o quieres revisar los destinos, usa `jammm_plan` o el siguiente comando adaptado al lote.
 

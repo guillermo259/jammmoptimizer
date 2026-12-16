@@ -88,7 +88,7 @@ Rust and libvips make up the main engine. Node.js with Sharp is kept as a refere
 .\install.ps1
 ```
 
-If no local package is found, the script downloads the ZIP from the latest release and verifies its SHA-256. To pin a version, use `.\install.ps1 -Version v1.3.0`. If PowerShell blocks the script, run `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
+If no local package is found, the script downloads the ZIP from the latest release and verifies its SHA-256. To pin a version, use `.\install.ps1 -Version v1.3.1`. With an explicit version, a local package of a different version is not installed: the script warns and downloads the requested release. If PowerShell blocks the script, run `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
 
 **Linux, option 1: release installer.** Download [instalar-jammm.sh](https://github.com/guillermo259/jammmoptimizer/releases/latest/download/instalar-jammm.sh), open a terminal in its folder and run:
 
@@ -150,7 +150,7 @@ Each report line shows the variant, its dimensions and the measured savings. `re
 
 ### How it works
 
-1. **Scan.** Looks for images in the folder and its subfolders. It skips symbolic links, the current output folder, and results from earlier batches that contain the `.jammmoptimizer-output` marker.
+1. **Scan.** Looks for images in the folder and its subfolders. It skips symbolic links, the current output folder, and the `optimized/` and `originals/` folders of earlier batches, which contain the `.jammmoptimizer-output` marker.
 2. **Plan.** Calculates each variant from `--sizes`, applies the EXIF orientation and never enlarges an image.
 3. **Process.** Converts several images at once, up to the number set with `-c` (5 by default). The variants of the same image are generated in sequence.
 4. **Write and report.** Publishes the files of each image once all its variants are ready, then shows the summary.

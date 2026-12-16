@@ -85,7 +85,7 @@ Las dos últimas herramientas aceptan los mismos argumentos. Solo `input` es obl
 
 El servidor rechaza rutas absolutas y componentes `..`. Por defecto, solicita una salida nueva si los resultados ya existen. Para reemplazarlos se necesitan dos ajustes explícitos, iniciar el servidor con `--allow-overwrite` y enviar `"overwrite": true`. Las colisiones dentro del lote siguen bloqueadas.
 
-El escaneo omite las carpetas de resultados de lotes anteriores que contienen el marcador `.jammmoptimizer-output`. Envía `"includeGenerated": true` solo si el usuario quiere reprocesarlas. El valor predeterminado `"detail": "full"` incluye `results`; `"summary"` lo omite y conserva los totales, las opciones y el ahorro medido. Usa el resumen para lotes grandes.
+El escaneo omite las carpetas `optimized/` y `originals/` de lotes anteriores, que contienen el marcador `.jammmoptimizer-output`. La raíz de la salida no se marca, porque puede contener imágenes originales. Envía `"includeGenerated": true` solo si el usuario quiere reprocesarlas. El valor predeterminado `"detail": "full"` incluye `results`; `"summary"` lo omite y conserva los totales, las opciones y el ahorro medido. Usa el resumen para lotes grandes.
 
 El servidor admite `initialize`, `ping`, `tools/list` y `tools/call`. Cada llamada devuelve los datos en `structuredContent` y una copia en `content` para clientes que leen texto. Revisa `isError` antes de indicar que el lote terminó correctamente. Las solicitudes se procesan en serie y el paralelismo se aplica dentro de cada lote. Consulta las especificaciones de [transporte](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) y [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
 
