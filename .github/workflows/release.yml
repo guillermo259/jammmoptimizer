@@ -1,0 +1,143 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar herramientas de empaquetado
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 zip
+          rustup target add x86_64-pc-windows-gnu
+
+      - name: Preparar libvips y ejecutar pruebas
+        run: |
+          bash scripts/libvips-linux.sh
+          cargo test --workspace --locked
+
+      - name: Generar paquetes
+        run: |
+          bash scripts/package-linux.sh
+          bash scripts/package-windows.sh
+
+      - name: Probar instalador autónomo de Linux
+        run: |
+          tmp=$(mktemp -d)
+          mkdir -p "$tmp/home" "$tmp/fotos"
+          cp target/instalar-jammm.sh "$tmp/"
+          cp crates/cli/tests/fixtures/oriented.jpg "$tmp/fotos/"
+          (cd "$tmp" && HOME="$tmp/home" bash ./instalar-jammm.sh)
+          (cd "$tmp/fotos" && HOME="$tmp/home" "$tmp/home/.local/bin/jammm" webp --sizes 480 --quiet)
+          test -f "$tmp/fotos/resultado/optimized/oriented-480w.webp"
+          "$tmp/home/.local/bin/jammm" doctor
+          rm -rf "$tmp"
+
+      - name: Preparar assets y checksums
+        run: |
+          mkdir -p dist
+          cp packages/JammmOptimizer-windows-x64.zip dist/
+          cp packages/JammmOptimizer-windows-x64.zip.sha256 dist/
+          cp target/JammmOptimizer-linux-x86_64.tar.gz dist/
+          cp target/instalar-jammm.sh dist/
+          cp install.ps1 LICENSE THIRD_PARTY_NOTICES.md dist/
+          (cd dist && sha256sum \
+            JammmOptimizer-windows-x64.zip \
+            JammmOptimizer-windows-x64.zip.sha256 \
+            JammmOptimizer-linux-x86_64.tar.gz \
+            instalar-jammm.sh \
+            install.ps1 \
+            LICENSE \
+            THIRD_PARTY_NOTICES.md > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/
+          if-no-files-found: error
+
+  windows-smoke:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Instalar y convertir una imagen
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'jammm-local'
+          New-Item -ItemType Directory -Force -Path $env:LOCALAPPDATA | Out-Null
+          $bundle = Join-Path $env:RUNNER_TEMP 'jammm-bundle'
+          Expand-Archive -LiteralPath "$env:GITHUB_WORKSPACE\dist\JammmOptimizer-windows-x64.zip" -DestinationPath $bundle
+          & "$bundle\install.ps1"
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\JammmOptimizer\jammm.exe'
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe doctor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $photos = Join-Path $env:RUNNER_TEMP 'jammm-photos'
+          New-Item -ItemType Directory -Force -Path $photos | Out-Null
+          Copy-Item "$env:GITHUB_WORKSPACE\crates\cli\tests\fixtures\oriented.jpg" "$photos\portada.jpg"
+          Push-Location $photos
+          & $exe webp --sizes 480 --quiet
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { exit $code }
+          if (-not (Test-Path "$photos\resultado\optimized\portada-480w.webp")) {
+            throw 'No se generó la imagen esperada en Windows.'
+          }
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, windows-smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Crear GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "JammmOptimizer $GITHUB_REF_NAME" \
+            --generate-notes
+
+  verify-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish
+    runs-on: windows-latest
+    steps:
+      - name: Descargar instalador de la release y ejecutarlo
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'jammm-release-local'
+          $download = Join-Path $env:RUNNER_TEMP 'jammm-release-download'
+          New-Item -ItemType Directory -Force -Path $download | Out-Null
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME"
+          Invoke-WebRequest -Uri "$base/install.ps1" -OutFile "$download\install.ps1"
+          & "$download\install.ps1" -Version $env:GITHUB_REF_NAME
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\JammmOptimizer\jammm.exe'
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe doctor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -23,3 +23,6 @@ desktop.ini
 .kiro/
 .agents/
 .worktrees/
+
+# Paquetes generados: se publican en GitHub Releases
+packages/

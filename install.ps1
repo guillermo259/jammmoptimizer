@@ -1,6 +1,8 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param()
+param(
+    [string]$Version = 'latest'
+)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -8,29 +10,66 @@ if ($env:OS -ne 'Windows_NT' -or
     ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'AMD64')) {
     throw 'JammmOptimizer requiere Windows x64.'
 }
+if ($Version -ne 'latest' -and $Version -notmatch '^v?[0-9A-Za-z._-]+$') {
+    throw 'Versión inválida. Usa latest o una etiqueta como v1.3.0.'
+}
 
 $destination = Join-Path $env:LOCALAPPDATA 'Programs\JammmOptimizer'
-$archive = Join-Path $PSScriptRoot 'packages\JammmOptimizer-windows-x64.zip'
 $source = $PSScriptRoot
 $temporary = $null
 $files = @('jammm.exe','jammmoptimizer.exe','imgopt.exe','libvips-42.dll',
     'libvips-LICENSES.md','libvips-versions.json','libvips-LICENSE.txt',
-    'README.md','AGENTS.md','LICENSE','docs\agentes.md','docs\motor-rust.md',
+    'README.md','AGENTS.md','LICENSE','THIRD_PARTY_NOTICES.md','docs\agentes.md','docs\motor-rust.md',
     'skills\jammmoptimizer\SKILL.md','skills\jammmoptimizer\agents\openai.yaml')
-try {
-    if (Test-Path -LiteralPath $archive -PathType Leaf) {
-        $expected = (Get-Content -LiteralPath "$archive.sha256" -Raw).Trim()
-        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
-            throw 'El archivo de Windows no coincide con su huella SHA-256.'
-        }
-        $temporary = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
-        Expand-Archive -LiteralPath $archive -DestinationPath $temporary
-        $source = $temporary
-    }
+
+function Test-Bundle([string]$directory) {
     foreach ($file in $files) {
-        if (-not (Test-Path -LiteralPath (Join-Path $source $file) -PathType Leaf)) {
-            throw "Falta $file. Descarga el paquete completo de JammmOptimizer para Windows x64."
+        if (-not (Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) {
+            return $false
         }
+    }
+    return $true
+}
+
+function Expand-VerifiedArchive([string]$archive, [string]$target) {
+    $checksum = "$archive.sha256"
+    if (-not (Test-Path -LiteralPath $checksum -PathType Leaf)) {
+        throw "Falta la huella SHA-256 de $archive. Descarga también $checksum."
+    }
+    $expected = (Get-Content -LiteralPath $checksum -Raw).Trim()
+    $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+    if ($actual -ine $expected) {
+        throw 'El archivo de Windows no coincide con su huella SHA-256.'
+    }
+    Expand-Archive -LiteralPath $archive -DestinationPath $target
+}
+
+try {
+    if (-not (Test-Bundle $source)) {
+        $archive = @(
+            (Join-Path $PSScriptRoot 'packages\JammmOptimizer-windows-x64.zip'),
+            (Join-Path $PSScriptRoot 'JammmOptimizer-windows-x64.zip')
+        ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        $temporary = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+        [IO.Directory]::CreateDirectory($temporary) | Out-Null
+        if (-not $archive) {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            $base = if ($Version -eq 'latest') {
+                'https://github.com/guillermo259/jammmoptimizer/releases/latest/download'
+            } else {
+                "https://github.com/guillermo259/jammmoptimizer/releases/download/$Version"
+            }
+            $archive = Join-Path $temporary 'JammmOptimizer-windows-x64.zip'
+            $checksum = "$archive.sha256"
+            Invoke-WebRequest -Uri "$base/JammmOptimizer-windows-x64.zip" -OutFile $archive
+            Invoke-WebRequest -Uri "$base/JammmOptimizer-windows-x64.zip.sha256" -OutFile $checksum
+        }
+        $bundle = Join-Path $temporary 'bundle'
+        Expand-VerifiedArchive $archive $bundle
+        $source = $bundle
+    }
+    if (-not (Test-Bundle $source)) {
+        throw 'Falta algún archivo del paquete. Descarga la release completa de JammmOptimizer para Windows x64.'
     }
     if (Test-Path -LiteralPath $destination) {
         if ((Get-Item -LiteralPath $destination).Attributes -band [IO.FileAttributes]::ReparsePoint) {
