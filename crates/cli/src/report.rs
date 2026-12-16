@@ -288,6 +288,13 @@ pub fn progress(event: Progress<'_>, mode: Mode, format: Format, _quality: u8) {
                     s.skipped
                 ));
             }
+            if s.unmet_targets > 0 {
+                log(msg!(
+                    "Variantes por encima del peso objetivo · {}",
+                    "Variants above the target size · {}",
+                    s.unmet_targets
+                ));
+            }
             if s.reused_variants > 0 {
                 log(msg!(
                     "Variantes ya guardadas: {}",

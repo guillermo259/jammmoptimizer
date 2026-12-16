@@ -1,6 +1,6 @@
 //! Diseño de la instalación de usuario y utilidades compartidas por `doctor`,
 //! `update` y `uninstall`.
-use anyhow::{Result, bail};
+use anyhow::Result;
 use serde_json::Value;
 use std::{
     collections::HashSet,
@@ -89,7 +89,7 @@ pub fn spawn_after_exit(script: &str) -> Result<PathBuf> {
 
 #[cfg(not(windows))]
 pub fn spawn_after_exit(_script: &str) -> Result<PathBuf> {
-    bail!(jammmoptimizer_core::tr(
+    anyhow::bail!(jammmoptimizer_core::tr(
         "Esta operación diferida solo existe en Windows",
         "This deferred operation only exists on Windows"
     ))

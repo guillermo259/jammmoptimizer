@@ -33,7 +33,6 @@ pub use process::{Plan, Target};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::{
-    fs,
     path::PathBuf,
     sync::{
         Mutex,
@@ -156,14 +155,14 @@ fn prepare(
             .into_par_iter()
             .map(|path| {
                 check_cancel(cancel)?;
-                let bytes = fs::metadata(options.input.join(&path)).map(|m| m.len());
-                let original = bytes.as_ref().ok().copied();
-                let plan = bytes
+                let source = catalog::SourceVersion::read(&options.input.join(&path));
+                let original = source.as_ref().ok().map(|v| v.bytes);
+                let plan = source
                     .context(i18n::tr(
                         "No se pudo leer la fuente",
                         "Could not read the source",
                     ))
-                    .and_then(|_| process::prepare(&path, &options, &sizes));
+                    .and_then(|version| process::prepare(&path, &options, &sizes, version));
                 // Preserve native paths for I/O. A failed path must still be printable in JSON.
                 let path = printable(path);
                 Ok((path, original, plan))
@@ -510,7 +509,7 @@ pub fn estimate_with(
                     let (path, original_bytes, plan) = planned[index];
                     let (_, measurements) = process::render(
                         plan,
-                        path,
+                        &options.input.join(path),
                         original_bytes,
                         &options,
                         Some(scratch.path()),

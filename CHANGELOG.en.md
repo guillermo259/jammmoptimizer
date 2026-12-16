@@ -7,6 +7,7 @@ This file summarizes where JammmOptimizer comes from, what each version includes
 ## [1.9.0]
 
 - Added file selection, individual and exhaustive estimates, a catalog and desktop preview cache, Ctrl+C and MCP cancellation, per-variant recovery, JSON summaries and JSONL events.
+- Recovery tracks settings per source and preserves unmet target counts. If a source changes during conversion, its results are discarded. Selection and exclusions accept `./`.
 
 ## [1.8.0]
 

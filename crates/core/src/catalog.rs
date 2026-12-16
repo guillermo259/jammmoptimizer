@@ -9,27 +9,75 @@ use std::{
     time::SystemTime,
 };
 
-type Entry = (u64, SystemTime, Metadata);
+/// Capture the source before reading its header. Never derive the receipt
+/// from a later occupant of the same path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SourceVersion {
+    pub bytes: u64,
+    modified: SystemTime,
+    #[cfg(unix)]
+    file_id: (u64, u64, i64, i64),
+    #[cfg(windows)]
+    created: u64,
+}
+
+impl SourceVersion {
+    pub fn read(path: &Path) -> Result<Self> {
+        let stat = paths::inspect(path)?
+            .filter(|m| m.is_file())
+            .ok_or_else(|| {
+                anyhow::anyhow!(msg!(
+                    "Fuente no disponible: {}",
+                    "Source unavailable: {}",
+                    path.display()
+                ))
+            })?;
+        Ok(Self {
+            bytes: stat.len(),
+            modified: stat.modified()?,
+            #[cfg(unix)]
+            file_id: {
+                use std::os::unix::fs::MetadataExt;
+                (stat.dev(), stat.ino(), stat.ctime(), stat.ctime_nsec())
+            },
+            #[cfg(windows)]
+            created: {
+                use std::os::windows::fs::MetadataExt;
+                stat.creation_time()
+            },
+        })
+    }
+
+    pub fn verify(self, path: &Path) -> Result<()> {
+        ensure!(
+            Self::read(path)? == self,
+            msg!(
+                "La fuente cambió durante el procesamiento. Vuelve a intentarlo con {}",
+                "Source changed during processing. Retry {}",
+                path.display()
+            )
+        );
+        Ok(())
+    }
+}
+
+type Entry = (SourceVersion, Metadata);
 static HEADERS: OnceLock<Mutex<HashMap<PathBuf, Entry>>> = OnceLock::new();
 
-pub fn metadata(path: &Path) -> Result<Metadata> {
-    let stat = fs::metadata(path)?;
-    let Ok(time) = stat.modified() else {
-        return vips::metadata(path);
-    };
+pub fn metadata(path: &Path, version: SourceVersion) -> Result<Metadata> {
     let cache = HEADERS.get_or_init(Default::default);
-    if let Some(&(bytes, mtime, info)) = cache.lock().unwrap().get(path)
-        && time == mtime
-        && bytes == stat.len()
+    if let Some(&(cached, info)) = cache.lock().unwrap().get(path)
+        && cached == version
     {
         return Ok(info);
     }
     let info = vips::metadata(path)?;
+    version.verify(path)?;
     let mut entries = cache.lock().unwrap();
     if entries.len() >= 8192 {
         entries.clear();
     }
-    entries.insert(path.to_owned(), (stat.len(), time, info));
+    entries.insert(path.to_owned(), (version, info));
     Ok(info)
 }
 
@@ -52,11 +100,13 @@ pub fn catalog(
     for relative in paths::scan(&mut options, cancel)? {
         check_cancel(cancel)?;
         let path = options.input.join(&relative);
-        let info = metadata(&path);
+        let version = SourceVersion::read(&path);
+        let bytes = version.as_ref().ok().map(|v| v.bytes);
+        let info = version.and_then(|v| metadata(&path, v));
         let error = info.as_ref().err().map(|e| format!("{e:#}"));
         receive(Source {
             relative_path: crate::printable(relative),
-            bytes: fs::metadata(&path).ok().map(|m| m.len()),
+            bytes,
             metadata: info.ok(),
             error,
         });
@@ -109,8 +159,8 @@ impl ThumbnailCache {
             )
         );
         let path = fs::canonicalize(path)?;
-        let stat = fs::metadata(&path)?;
-        let info = metadata(&path)?;
+        let version = SourceVersion::read(&path)?;
+        let info = metadata(&path, version)?;
         ensure!(
             !info.sequence || options.first_frame,
             msg!(
@@ -126,8 +176,7 @@ impl ThumbnailCache {
                     env!("CARGO_PKG_VERSION"),
                     vips::version()?,
                     &path,
-                    stat.len(),
-                    stat.modified()?,
+                    version,
                     view,
                     w,
                     (
@@ -186,6 +235,7 @@ impl ThumbnailCache {
             }
         }
         check_cancel(cancel)?;
+        version.verify(&path)?;
         let bytes = fs::metadata(&tmp)?.len();
         ensure!(
             bytes <= self.budget,

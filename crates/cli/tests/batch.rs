@@ -764,6 +764,69 @@ fn resume_validates_source_options_and_previous_outputs() {
 }
 
 #[test]
+fn resume_preserves_target_failures_for_partial_and_complete_batches() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::write(root.join("in/a.png"), PNG).unwrap();
+    let base = ["--sizes", "50,80", "--target-size", "1"];
+    let run = |extra: &[&str]| {
+        let output = cli(root, &[&base[..], extra].concat());
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        json_output(&output)
+    };
+    let first = run(&["--ai"]);
+    assert_eq!(first["summary"]["unmetTargets"], 2);
+    fs::remove_file(root.join("resultado/optimized/a-50w.webp")).unwrap();
+    let partial = run(&["--resume", "--ai"]);
+    assert_eq!(partial["results"][0]["reusedUnmetTargets"], 1);
+    assert_eq!(partial["summary"]["variantsCreated"], 1);
+    let complete = run(&["--resume", "--summary"]);
+    assert_eq!(complete["summary"]["writtenBytes"], 0);
+    for result in [partial, complete] {
+        assert_eq!(result["summary"]["unmetTargets"], 2);
+        assert_eq!(
+            result["summary"]["deliveryBytes"],
+            first["summary"]["deliveryBytes"]
+        );
+    }
+}
+
+#[test]
+fn resume_keeps_separate_formats_and_rejects_changed_sources() {
+    let tmp = setup();
+    let root = tmp.path();
+    let src = root.join("in/photo.png");
+    fs::write(&src, PNG).unwrap();
+    for fmt in ["webp", "jpeg"] {
+        assert!(
+            cli(root, &["-f", fmt, "--no-keep-originals"])
+                .status
+                .success()
+        );
+    }
+    for fmt in ["webp", "jpeg"] {
+        let result = json_output(&cli(
+            root,
+            &["-f", fmt, "--no-keep-originals", "--resume", "--summary"],
+        ));
+        assert_eq!(result["summary"]["reusedVariants"], 1);
+        assert_eq!(result["summary"]["writtenBytes"], 0);
+    }
+    fs::write(&src, JPEG).unwrap();
+    for fmt in ["webp", "jpeg"] {
+        assert!(
+            !cli(root, &["-f", fmt, "--no-keep-originals", "--resume"])
+                .status
+                .success()
+        );
+    }
+}
+
+#[test]
 fn catalog_selection_previews_and_cancel() {
     use jammmoptimizer_core::{ThumbnailCache, View, catalog, estimate_with};
     let tmp = setup();
@@ -827,6 +890,58 @@ fn catalog_selection_previews_and_cancel() {
             .is_err()
     );
     assert!(estimate_with(opts, None, &cancel).is_err());
+}
+
+#[test]
+fn selection_and_exclusion_normalize_dots_but_reject_traversal() {
+    let tmp = setup();
+    let root = tmp.path();
+    fs::create_dir(root.join("in/album")).unwrap();
+    fs::write(root.join("in/a.png"), PNG).unwrap();
+    fs::write(root.join("in/album/b.png"), PNG).unwrap();
+    let first = json_output(&cli(
+        root,
+        &[
+            "--ai",
+            "--file",
+            "./a.png",
+            "--file",
+            "a.png",
+            "--file",
+            "./album/./b.png",
+            "--exclude",
+            "./album",
+        ],
+    ));
+    assert_eq!(first["summary"]["total"], 1);
+    assert_eq!(first["results"][0]["relativePath"], "a.png");
+    let resumed = json_output(&cli(root, &["--summary", "--file", "a.png", "--resume"]));
+    assert_eq!(resumed["summary"]["reusedVariants"], 1);
+    let excluded = json_output(&cli(root, &["--dry-run", "--exclude", "./a.png", "--ai"]));
+    assert_eq!(excluded["summary"]["total"], 1);
+    assert!(
+        excluded["results"][0]["relativePath"]
+            .as_str()
+            .unwrap()
+            .ends_with("b.png")
+    );
+    for flag in ["--file", "--exclude"] {
+        for path in [
+            "./../a.png",
+            "./album/../a.png",
+            "/a.png",
+            "./C:/a.png",
+            ".",
+            "",
+        ] {
+            assert!(
+                !cli(root, &["--dry-run", "-o", "other", flag, path])
+                    .status
+                    .success(),
+                "{flag} {path}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use crate::{Options, Size, model::*, vips};
+use crate::{Options, Size, catalog::SourceVersion, model::*, vips};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use std::{
@@ -20,6 +20,10 @@ pub struct Target {
 }
 #[derive(Debug, Serialize)]
 pub struct Plan {
+    #[serde(skip)]
+    pub(crate) source: SourceVersion,
+    #[serde(rename = "reusedUnmetTargets")]
+    pub reused_unmet_targets: usize,
     #[serde(rename = "originalDest")]
     pub original: Option<PathBuf>,
     #[serde(rename = "sourceWidth")]
@@ -43,8 +47,13 @@ impl Plan {
     }
 }
 
-pub fn prepare(relative: &Path, opts: &Options, sizes: &[Size]) -> Result<Plan> {
-    let metadata = crate::catalog::metadata(&opts.input.join(relative))?;
+pub fn prepare(
+    relative: &Path,
+    opts: &Options,
+    sizes: &[Size],
+    source: SourceVersion,
+) -> Result<Plan> {
+    let metadata = crate::catalog::metadata(&opts.input.join(relative), source)?;
     anyhow::ensure!(
         !metadata.sequence || opts.first_frame,
         crate::msg!(
@@ -84,6 +93,8 @@ pub fn prepare(relative: &Path, opts: &Options, sizes: &[Size]) -> Result<Plan> 
         targets.retain(|t| widths.insert(t.planned_width));
     }
     Ok(Plan {
+        source,
+        reused_unmet_targets: 0,
         reused: 0,
         reused_bytes: 0,
         deduplicated_variants: requested - targets.len(),
@@ -165,13 +176,12 @@ pub(crate) fn encode(
 /// Share the encoding path between estimates and delivery. TempPath owns cleanup.
 pub fn render(
     plan: &Plan,
-    relative: &Path,
+    src: &Path,
     bytes: u64,
     opts: &Options,
     scratch: Option<&Path>,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<(Staged, Vec<Variant>)> {
-    let src = opts.input.join(relative);
     let mut staged: Staged = vec![];
     let mut variants: Vec<Variant> = vec![];
     let mut widths = std::collections::HashMap::<u32, usize>::new();
@@ -201,7 +211,7 @@ pub fn render(
             }
         } else {
             widths.insert(target.planned_width, variants.len());
-            encode(&src, &dest, target.planned_width, opts, cancel)?
+            encode(src, &dest, target.planned_width, opts, cancel)?
         };
         staged.push((file, target.dest.clone()));
         variants.push(Variant {
@@ -221,6 +231,9 @@ pub fn render(
             reduction_percent: reduction(bytes, optimized_bytes),
         });
     }
+    if scratch.is_some() {
+        plan.source.verify(src)?;
+    }
     Ok((staged, variants))
 }
 
@@ -231,32 +244,53 @@ pub fn process(
     opts: &Options,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<Success> {
-    let (mut staged, variants) = render(&plan, relative, bytes, opts, None, cancel)?;
+    let src = opts.input.join(relative);
+    plan.source.verify(&src)?;
+    // All encodes (including quality probes) read one stable snapshot. Reuse
+    // that same file as the backup. Fully verified batches need no copy.
+    let snapshot = if plan.targets.is_empty() && plan.original.is_none() {
+        None
+    } else {
+        let tmp = match &plan.original {
+            Some(dest) => stage(dest)?,
+            None => Builder::new()
+                .suffix(&format!(".{}", src.extension().unwrap().to_string_lossy()))
+                .tempfile()?
+                .into_temp_path(),
+        };
+        // Keep the temporary file private, even for a world-readable input.
+        let copied = std::io::copy(
+            &mut fs::File::open(&src)?,
+            &mut fs::File::options().write(true).open(&tmp)?,
+        )?;
+        plan.source.verify(&src)?;
+        anyhow::ensure!(
+            copied == plan.source.bytes,
+            crate::msg!("Copia incompleta de la fuente", "Incomplete source copy")
+        );
+        Some(tmp)
+    };
+    let (mut staged, variants) = render(
+        &plan,
+        snapshot.as_deref().unwrap_or(&src),
+        bytes,
+        opts,
+        None,
+        cancel,
+    )?;
     crate::check_cancel(cancel)?;
     let mut iter = variants.iter();
     staged.retain(|_| !iter.next().unwrap().omitted);
     let count = staged.len();
     let original_dest = plan.original.filter(|_| count > 0 || plan.reused > 0);
-    if let Some(original) = &original_dest {
-        let tmp = stage(original)?;
-        fs::copy(opts.input.join(relative), &tmp)?;
+    if let (Some(original), Some(tmp)) = (&original_dest, snapshot) {
         staged.push((tmp, original.clone()));
     }
     crate::check_cancel(cancel)?;
-    crate::resume::record(opts, relative, &staged)?;
-    // TempPath limpia automáticamente los temporales si alguna codificación falla.
-    for (tmp, dest) in staged {
-        if opts.overwrite {
-            tmp.persist(&dest)
-        } else {
-            tmp.persist_noclobber(&dest)
-        }
-        .with_context(|| {
-            crate::msg!("No se pudo guardar {}", "Could not save {}", dest.display())
-        })?;
-    }
+    publish(opts, relative, plan.source, staged)?;
     Ok(Success {
         reused: plan.reused,
+        reused_unmet_targets: plan.reused_unmet_targets,
         reused_bytes: plan.reused_bytes,
         deduplicated_variants: plan.deduplicated_variants,
         original_dest,
@@ -270,4 +304,57 @@ pub fn process(
         was_clamped_by_enlargement: variants.iter().any(|v| v.was_clamped_by_enlargement),
         variants,
     })
+}
+
+fn publish(opts: &Options, relative: &Path, source: SourceVersion, staged: Staged) -> Result<()> {
+    crate::resume::record(opts, relative, source, &staged)?;
+    // TempPath limpia automáticamente los temporales si alguna codificación falla.
+    for (tmp, dest) in staged {
+        if opts.overwrite {
+            tmp.persist(&dest)
+        } else {
+            tmp.persist_noclobber(&dest)
+        }
+        .with_context(|| {
+            crate::msg!("No se pudo guardar {}", "Could not save {}", dest.display())
+        })?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_changed_after_encoding_discards_snapshot_and_variants() {
+        let tmp = tempfile::tempdir().unwrap();
+        let opts = Options {
+            input: tmp.path().join("in"),
+            output: tmp.path().join("out"),
+            ..Default::default()
+        };
+        fs::create_dir_all(&opts.input).unwrap();
+        let relative = Path::new("photo.png");
+        let src = opts.input.join(relative);
+        fs::write(&src, b"first version").unwrap();
+        let source = SourceVersion::read(&src).unwrap();
+        let backup = opts.output.join("originals/photo.png");
+        let variant = opts.output.join("optimized/photo.webp");
+        let copy = stage(&backup).unwrap();
+        fs::copy(&src, &copy).unwrap();
+        let encoded = stage(&variant).unwrap();
+        fs::write(&encoded, b"result for the first version").unwrap();
+        let staged = vec![(encoded, variant.clone()), (copy, backup.clone())];
+
+        // Deterministically replace the input between encoding and publication.
+        fs::write(&src, b"replacement").unwrap();
+        assert!(publish(&opts, relative, source, staged).is_err());
+        assert!(!backup.exists() && !variant.exists());
+        for dir in ["originals", "optimized", ".jammm-resume"] {
+            let path = opts.output.join(dir);
+            assert!(!path.exists() || fs::read_dir(path).unwrap().next().is_none());
+        }
+        assert_eq!(fs::read(src).unwrap(), b"replacement");
+    }
 }

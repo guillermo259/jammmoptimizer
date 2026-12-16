@@ -1,6 +1,6 @@
 //! A receipt is committed before publishing a group. Its keys come from the
 //! current plan, never from user-controlled file paths in the receipt.
-use crate::{Options, Plan, msg, paths::inspect, sha256_hex};
+use crate::{Options, Plan, catalog::SourceVersion, msg, paths::inspect, sha256_hex};
 use anyhow::{Result, ensure};
 use std::{
     fs,
@@ -12,10 +12,6 @@ use tempfile::TempPath;
 fn folder(opts: &Options) -> PathBuf {
     opts.output.join(".jammm-resume")
 }
-fn receipt(opts: &Options, relative: &Path) -> PathBuf {
-    folder(opts).join(sha256_hex(relative.as_os_str().as_encoded_bytes()))
-}
-
 pub fn validate(opts: &Options) -> Result<()> {
     let dir = folder(opts);
     if let Some(m) = inspect(&dir)? {
@@ -34,34 +30,37 @@ pub fn validate(opts: &Options) -> Result<()> {
     Ok(())
 }
 
-fn identity(opts: &Options, relative: &Path) -> Result<String> {
-    let src = opts.input.join(relative);
-    let m = fs::metadata(&src)?;
+// Keep disjoint conversions of the same file independently resumable.
+// The key is stable across source edits. The signature below is not.
+fn receipt(opts: &Options, relative: &Path, source: SourceVersion) -> Result<(PathBuf, String)> {
+    let settings = format!(
+        "{:?}",
+        (
+            opts.input.join(relative),
+            opts.format,
+            opts.quality,
+            opts.preset,
+            opts.target_size,
+            opts.min_quality,
+            opts.min_saving,
+            opts.skip_larger,
+            opts.width,
+            &opts.sizes,
+            opts.deduplicate,
+            (opts.first_frame, opts.keep_originals)
+        )
+    );
+    let key = sha256_hex(settings.as_bytes());
     let signature = format!(
         "{:?}",
         (
             env!("CARGO_PKG_VERSION"),
             crate::libvips_version()?,
-            src,
-            m.len(),
-            m.modified()?,
-            (
-                opts.format,
-                opts.quality,
-                opts.preset,
-                opts.target_size,
-                opts.min_quality,
-                opts.min_saving,
-                opts.skip_larger,
-                opts.width,
-                &opts.sizes,
-                opts.deduplicate,
-                opts.first_frame,
-                opts.keep_originals
-            )
+            &key,
+            source
         )
     );
-    Ok(sha256_hex(signature.as_bytes()))
+    Ok((folder(opts).join(key), sha256_hex(signature.as_bytes())))
 }
 fn stamp(dest: &Path, file: &Path) -> Result<String> {
     let m = fs::metadata(file)?;
@@ -71,7 +70,7 @@ fn stamp(dest: &Path, file: &Path) -> Result<String> {
 }
 
 pub fn pending(opts: &Options, relative: &Path, plan: &mut Plan) -> Result<()> {
-    let path = receipt(opts, relative);
+    let (path, id) = receipt(opts, relative, plan.source)?;
     let verified = plan
         .destinations()
         .filter(|p| p.exists())
@@ -87,7 +86,6 @@ pub fn pending(opts: &Options, relative: &Path, plan: &mut Plan) -> Result<()> {
         String::new()
     };
     let mut lines = text.lines();
-    let id = identity(opts, relative)?;
     let matches = lines.next() == Some(id.as_str());
     let stamps = lines.collect::<std::collections::HashSet<_>>();
     for file in &verified {
@@ -103,7 +101,11 @@ pub fn pending(opts: &Options, relative: &Path, plan: &mut Plan) -> Result<()> {
     for t in &plan.targets {
         if verified.contains(&t.dest) {
             plan.reused += 1;
-            plan.reused_bytes += fs::metadata(&t.dest)?.len();
+            let bytes = fs::metadata(&t.dest)?.len();
+            plan.reused_bytes += bytes;
+            if opts.target_size.is_some_and(|limit| bytes > limit) {
+                plan.reused_unmet_targets += 1;
+            }
         }
     }
     plan.targets.retain(|t| !verified.contains(&t.dest));
@@ -113,14 +115,19 @@ pub fn pending(opts: &Options, relative: &Path, plan: &mut Plan) -> Result<()> {
     Ok(())
 }
 
-pub fn record(opts: &Options, relative: &Path, staged: &[(TempPath, PathBuf)]) -> Result<()> {
+pub fn record(
+    opts: &Options,
+    relative: &Path,
+    source: SourceVersion,
+    staged: &[(TempPath, PathBuf)],
+) -> Result<()> {
+    let src = opts.input.join(relative);
     if staged.is_empty() {
-        return Ok(());
+        return source.verify(&src);
     }
     let dir = folder(opts);
     fs::create_dir_all(&dir)?;
-    let dest = receipt(opts, relative);
-    let id = identity(opts, relative)?;
+    let (dest, id) = receipt(opts, relative, source)?;
     let mut stamps = std::collections::BTreeSet::new();
     if let Some(m) = inspect(&dest)? {
         ensure!(
@@ -146,6 +153,7 @@ pub fn record(opts: &Options, relative: &Path, staged: &[(TempPath, PathBuf)]) -
     for key in stamps {
         writeln!(tmp, "{key}")?;
     }
+    source.verify(&src)?;
     tmp.persist(dest)?;
     Ok(())
 }

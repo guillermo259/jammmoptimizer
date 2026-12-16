@@ -22,6 +22,7 @@ pub struct Variant {
 #[serde(rename_all = "camelCase")]
 pub struct Success {
     pub reused: usize,
+    pub reused_unmet_targets: usize,
     pub reused_bytes: u64,
     pub deduplicated_variants: usize,
     pub original_dest: Option<PathBuf>,
@@ -113,6 +114,7 @@ impl Summary {
                 self.deduplicated_variants += ok.deduplicated_variants;
                 self.processed += 1;
                 self.omitted_variants += ok.variants.iter().filter(|v| v.omitted).count();
+                self.unmet_targets += ok.reused_unmet_targets;
                 self.unmet_targets += ok
                     .variants
                     .iter()

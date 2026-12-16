@@ -97,7 +97,7 @@ The three batch tools require `input`. Use `"input": "."` for the server root. U
 
 Set `preset` to `fast`, `balanced` or `maximum`. Supply `targetSize` and `memoryLimit` in integer bytes. `minQuality` requires a target. `minSaving` is a percentage. Other switches include `autoConcurrency`, `deduplicate`, `skipLarger` and `firstFrame`. Only use `firstFrame` when a static extraction was requested.
 
-The CLI accepts `--summary` for totals and errors or `--jsonl` for conversion events (`started`, `image`, `finished`). Inspect `targetMet` and `omitted` on each variant. In `summary`, `writtenBytes` includes new outputs and backups. `deliveryBytes` counts new outputs, reused variants and sources retained when every variant was skipped. `reusedVariants` counts previously saved variants verified by `resume`.
+The CLI accepts `--summary` for totals and errors or `--jsonl` for conversion events (`started`, `image`, `finished`). Inspect `targetMet` and `omitted` on each variant. In `summary`, `writtenBytes` includes new outputs and backups. `deliveryBytes` counts new outputs, reused variants and sources retained when every variant was skipped. `reusedVariants` counts previously saved variants verified by `resume`. `summary.unmetTargets` includes reused variants that exceed the target. `reusedUnmetTargets` gives the per-image count of those reused variants.
 
 ```json
 {

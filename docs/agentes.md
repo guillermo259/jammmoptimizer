@@ -97,7 +97,7 @@ Las tres herramientas de lotes requieren `input`. Para la raíz usa `"input": ".
 
 `preset` admite `fast`, `balanced` y `maximum`. Usa enteros en bytes para `targetSize` y `memoryLimit`. `minQuality` requiere un peso objetivo. `minSaving` es un porcentaje. Otros indicadores son `autoConcurrency`, `deduplicate`, `skipLarger` y `firstFrame`. Usa `firstFrame` solo si se solicitó una extracción estática.
 
-La CLI admite `--summary` para totales y errores o `--jsonl` para eventos de conversión (`started`, `image`, `finished`). Revisa `targetMet` y `omitted` en cada variante. En `summary`, `writtenBytes` incluye resultados nuevos y copias. `deliveryBytes` suma resultados nuevos, variantes reutilizadas y fuentes retenidas si se omitieron todas las variantes. `reusedVariants` cuenta las variantes ya guardadas y verificadas al reanudar.
+La CLI admite `--summary` para totales y errores o `--jsonl` para eventos de conversión (`started`, `image`, `finished`). Revisa `targetMet` y `omitted` en cada variante. En `summary`, `writtenBytes` incluye resultados nuevos y copias. `deliveryBytes` suma resultados nuevos, variantes reutilizadas y fuentes retenidas si se omitieron todas las variantes. `reusedVariants` cuenta las variantes ya guardadas y verificadas al reanudar. `summary.unmetTargets` incluye las variantes reutilizadas que superan el objetivo. `reusedUnmetTargets` indica cuántas de ellas corresponden a cada imagen.
 
 ```json
 {

@@ -7,6 +7,7 @@ Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y
 ## [1.9.0]
 
 - Añadimos selección por archivo, estimaciones individuales y exhaustivas, catálogo y caché de vistas previas para escritorio, cancelación con Ctrl+C y MCP, reanudación por variante, resúmenes JSON y eventos JSONL.
+- La reanudación separa los ajustes por fuente y conserva el recuento de objetivos incumplidos. Si el original cambia durante la conversión, se descarta el resultado de esa imagen. La selección y las exclusiones aceptan `./`.
 
 ## [1.8.0]
 

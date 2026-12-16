@@ -139,25 +139,36 @@ pub fn scan(options: &mut Options, cancel: &std::sync::atomic::AtomicBool) -> Re
         )
     );
     let mut files = vec![];
-    let valid = |p: &Path| {
-        p.to_str().is_some()
-            && p.components().next().is_some()
-            && p.components().all(|c| matches!(c, Component::Normal(_)))
-            && !p.to_string_lossy().contains(':')
-    };
+    // Use one relative spelling for selection, exclusions and resume keys.
+    // Only drop current-directory components, never resolve parent traversal.
+    fn normalize(path: &mut PathBuf) -> bool {
+        if path.to_str().is_none_or(|s| s.contains(':')) {
+            return false;
+        }
+        let mut clean = PathBuf::new();
+        for component in path.components() {
+            match component {
+                Component::CurDir => continue,
+                Component::Normal(name) => clean.push(name),
+                _ => return false,
+            }
+        }
+        *path = clean;
+        !path.as_os_str().is_empty()
+    }
     ensure!(
-        options.exclude.iter().all(|p| valid(p)),
+        options.exclude.iter_mut().all(normalize),
         msg!("Exclusión inválida", "Invalid exclusion")
     );
     let excluded = |p: &Path| options.exclude.iter().any(|x| p.starts_with(input.join(x)));
-    if let Some(selected) = &options.files {
+    if let Some(selected) = &mut options.files {
         for rel in selected {
             crate::check_cancel(cancel)?;
             ensure!(
-                valid(rel) && supported(rel),
+                normalize(rel) && supported(rel),
                 msg!("Selección de archivo inválida", "Invalid file selection")
             );
-            let file = input.join(rel);
+            let file = input.join(&*rel);
             if excluded(&file) {
                 continue;
             }
