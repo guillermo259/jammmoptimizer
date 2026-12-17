@@ -59,7 +59,7 @@ This changes the `--help` text, the text reports, error messages, `error.message
 
 ## Local MCP server
 
-Configure the client to start `jammm mcp --root <folder>` over **stdio**. The server waits for JSON-RPC messages on its standard input until the client closes the connection. It opens no ports. Tools receive paths relative to the configured root. The default root is the server's working directory.
+Configure the client to start `jammm mcp --root <folder>` over **stdio**. The server waits for JSON-RPC messages on its standard input until the client closes the connection. It opens no ports. Tools receive paths relative to the configured root. `..`, absolute paths and symbolic links that point outside the root are rejected. The default root is the server's working directory.
 
 In clients that support the `mcpServers` key, adapt this example with the folder that holds your projects.
 

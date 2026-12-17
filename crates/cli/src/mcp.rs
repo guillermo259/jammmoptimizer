@@ -177,7 +177,22 @@ fn scoped(root: &Path, path: &Path) -> Result<PathBuf> {
         !path.to_string_lossy().contains(':'),
         msg!("Ruta de Windows inválida", "Invalid Windows path")
     );
-    Ok(root.join(path))
+    let joined = root.join(path);
+    // Un enlace simbólico dentro de la raíz puede apuntar fuera de ella. Se resuelve el tramo
+    // existente más profundo y se comprueba que sigue dentro de la raíz.
+    let existing = joined
+        .ancestors()
+        .find(|ancestor| ancestor.symlink_metadata().is_ok())
+        .unwrap_or(root);
+    let resolved = std::fs::canonicalize(existing)?;
+    ensure!(
+        resolved.starts_with(root),
+        msg!(
+            "La ruta sale de la raíz del servidor a través de un enlace simbólico",
+            "The path leaves the server root through a symbolic link"
+        )
+    );
+    Ok(joined)
 }
 
 impl Server {

@@ -4,6 +4,14 @@
 
 This file summarizes where JammmOptimizer comes from, what each version includes and where it is going. Dates use the `YYYY-MM-DD` format.
 
+## [1.9.1] - 2026-12-17
+
+### Security
+
+- The MCP server rejects `input` and `output` paths that leave the root through a symbolic link. Before, only `..`, absolute paths and Windows drives were blocked.
+- The Node.js reference version uses Sharp 0.35.6, which fixes three high-severity advisories (GHSA-wq5f-xc86-pv6w, GHSA-rgj7-g3m4-5g8c and GHSA-f88m-g3jw-g9cj). It requires Node.js 20.9 or later.
+- The release workflow pins `actions/download-artifact` to version 4.3.0 (GHSA-cxww-7g56-2vh6) and disables `persist-credentials` in `actions/checkout`, so the token is not stored in the git configuration.
+
 ## [1.9.0]
 
 - Added file selection, individual and exhaustive estimates, a catalog and desktop preview cache, Ctrl+C and MCP cancellation, per-variant recovery, JSON summaries and JSONL events.
