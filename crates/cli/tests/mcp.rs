@@ -109,6 +109,47 @@ fn discovery_plan_summary_and_path_guards() {
     assert!(!tmp.path().join("web").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn symlinks_cannot_leave_the_server_root() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("raiz");
+    let outside = tmp.path().join("fuera");
+    fs::create_dir_all(root.join("fotos")).unwrap();
+    fs::create_dir(&outside).unwrap();
+    fs::write(root.join("fotos/a.jpg"), JPEG).unwrap();
+    fs::write(outside.join("a.jpg"), JPEG).unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("enlace")).unwrap();
+    let responses = call(
+        &root,
+        &[
+            request(
+                0,
+                "initialize",
+                json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}),
+            ),
+            tool_call(1, "jammm_plan", json!({"input":"enlace","output":"web"})),
+            tool_call(
+                2,
+                "jammm_plan",
+                json!({"input":"fotos","output":"enlace/web"}),
+            ),
+            tool_call(3, "jammm_plan", json!({"input":"fotos","output":"web"})),
+        ],
+    );
+    for index in [1, 2] {
+        assert_eq!(payload(&responses[index])["success"], false);
+        assert!(
+            payload(&responses[index])["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("enlace simbólico")
+        );
+    }
+    assert_eq!(payload(&responses[3])["success"], true);
+    assert!(!outside.join("web").exists());
+}
+
 #[test]
 fn optimize_summary_generated_exclusion_and_overwrite_guard() {
     let tmp = TempDir::new().unwrap();

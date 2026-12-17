@@ -68,7 +68,7 @@ Processing a large batch on a web service means uploading every photo and review
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js">
 </p>
 
-Rust and libvips make up the main engine. Node.js with Sharp is kept as a reference version to compare results.
+Rust and libvips make up the main engine. Node.js with Sharp is kept as a reference version to compare results (requires Node.js 20.9 or later).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

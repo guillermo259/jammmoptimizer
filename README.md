@@ -68,7 +68,7 @@ Procesar un lote grande en un servicio web obliga a subir cada foto y revisarla 
   <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js">
 </p>
 
-Rust y libvips forman el motor principal. Node.js con Sharp se mantiene como versión de referencia para comparar resultados.
+Rust y libvips forman el motor principal. Node.js con Sharp se mantiene como versión de referencia para comparar resultados (requiere Node.js 20.9 o superior).
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 

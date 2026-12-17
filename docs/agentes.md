@@ -59,7 +59,7 @@ Cambian la ayuda de `--help`, los informes de texto, los mensajes de error, `err
 
 ## Servidor MCP local
 
-Configura el cliente para iniciar `jammm mcp --root <carpeta>` por **stdio**. El servidor espera mensajes JSON-RPC en su entrada estándar hasta que el cliente cierra la conexión. No abre puertos. Las herramientas reciben rutas relativas a la raíz configurada. La raíz predeterminada es el directorio de trabajo del servidor.
+Configura el cliente para iniciar `jammm mcp --root <carpeta>` por **stdio**. El servidor espera mensajes JSON-RPC en su entrada estándar hasta que el cliente cierra la conexión. No abre puertos. Las herramientas reciben rutas relativas a la raíz configurada. Se rechazan `..`, las rutas absolutas y los enlaces simbólicos que apunten fuera de la raíz. La raíz predeterminada es el directorio de trabajo del servidor.
 
 En clientes que admiten la clave `mcpServers`, adapta este ejemplo con la carpeta que contiene tus proyectos.
 
