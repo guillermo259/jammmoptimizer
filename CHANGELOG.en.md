@@ -4,6 +4,14 @@
 
 This file summarizes where JammmOptimizer comes from, what each version includes and where it is going. Dates use the `YYYY-MM-DD` format.
 
+## [1.9.2] - 2026-12-17
+
+### Security
+
+- Processing opens the source image only when the relative path has no `..` and is not absolute, and the file is regular rather than a symbolic link. This covers a file being replaced between the scan and the read.
+- The SHA256SUMS check in `jammm update` rejects names with path separators and files that are not regular.
+- The Node.js reference version uses `minimatch` 11.0.20, which fixes a memory exhaustion caused by the pattern cache (GHSA-x3pc-7mcg-p4r2).
+
 ## [1.9.1] - 2026-12-17
 
 ### Security

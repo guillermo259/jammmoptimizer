@@ -127,6 +127,20 @@ pub fn verify_checksum(sums: &str, name: &str, file: &Path) -> Result<()> {
                 "SHA256SUMS does not include {name}"
             )
         })?;
+    ensure!(
+        !name.is_empty() && !name.contains(['/', '\\']),
+        msg!("Nombre de archivo no válido", "Invalid file name")
+    );
+    ensure!(
+        fs::symlink_metadata(file)
+            .with_context(|| msg!("No se pudo leer {name}", "Could not read {name}"))?
+            .file_type()
+            .is_file(),
+        msg!(
+            "{name} no es un archivo regular",
+            "{name} is not a regular file"
+        )
+    );
     let actual = sha256_hex(
         &fs::read(file).with_context(|| msg!("No se pudo leer {name}", "Could not read {name}"))?,
     );
