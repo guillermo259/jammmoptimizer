@@ -237,6 +237,28 @@ pub fn render(
     Ok((staged, variants))
 }
 
+/// Abre la fuente solo si la ruta relativa no sale de la entrada y el archivo no es un enlace
+/// simbólico. El escaneo ya descarta los enlaces; esto cubre un reemplazo posterior.
+fn open_source(input: &Path, relative: &Path) -> Result<fs::File> {
+    use std::path::Component;
+    anyhow::ensure!(
+        relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_))),
+        crate::msg!("Ruta de origen no válida", "Invalid source path")
+    );
+    let src = input.join(relative);
+    anyhow::ensure!(
+        fs::symlink_metadata(&src)?.file_type().is_file(),
+        crate::msg!(
+            "La fuente no es un archivo regular: {}",
+            "The source is not a regular file: {}",
+            src.display()
+        )
+    );
+    Ok(fs::File::open(&src)?)
+}
+
 pub fn process(
     plan: Plan,
     relative: &Path,
@@ -260,7 +282,7 @@ pub fn process(
         };
         // Keep the temporary file private, even for a world-readable input.
         let copied = std::io::copy(
-            &mut fs::File::open(&src)?,
+            &mut open_source(&opts.input, relative)?,
             &mut fs::File::options().write(true).open(&tmp)?,
         )?;
         plan.source.verify(&src)?;
