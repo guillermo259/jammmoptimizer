@@ -4,6 +4,14 @@
 
 Este archivo resume de dónde viene JammmOptimizer, qué incluye cada versión y hacia dónde va. Las fechas usan el formato `AAAA-MM-DD`.
 
+## [1.9.2] - 2026-12-17
+
+### Seguridad
+
+- El procesamiento abre la imagen de origen solo si la ruta relativa no contiene `..` ni es absoluta y el archivo es regular, no un enlace simbólico. Cubre un reemplazo del archivo entre el escaneo y la lectura.
+- La comprobación de SHA256SUMS de `jammm update` rechaza nombres con separadores de ruta y archivos que no sean regulares.
+- La versión de referencia en Node.js usa `minimatch` 11.0.20, que corrige un agotamiento de memoria por la caché de patrones (GHSA-x3pc-7mcg-p4r2).
+
 ## [1.9.1] - 2026-12-17
 
 ### Seguridad
