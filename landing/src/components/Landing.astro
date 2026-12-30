@@ -1,0 +1,257 @@
+---
+import { copy, commands, weighIn, repo, releases, version, license, type Lang } from '../data/site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = copy[lang];
+const base = import.meta.env.BASE_URL;
+
+const fmt = (n: number) => n.toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', { useGrouping: 'always' as unknown as boolean });
+const pctNum = (1 - weighIn.resultKb / weighIn.originalKb) * 100;
+const pct = pctNum.toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const savedKb = weighIn.originalKb - weighIn.resultKb;
+const outDir = lang === 'es' ? 'resultado' : 'output';
+const heroChars = Math.max(...t.hero.lines.map((l) => l.length));
+const ratio = weighIn.resultKb / weighIn.originalKb;
+
+const tree = `${outDir}/optimized/
+├── portada-480w.webp
+├── portada-800w.webp
+└── playa/
+    ├── atardecer-480w.webp
+    └── atardecer-800w.webp`;
+const treeText = lang === 'es' ? tree : tree.replaceAll('portada', 'cover').replaceAll('playa', 'beach').replaceAll('atardecer', 'sunset');
+const usage = lang === 'es' ? commands.usage : commands.usage;
+const sections = [
+  ['como-funciona', t.nav.how],
+  ['control', t.nav.control],
+  ['agentes', t.nav.agents],
+] as const;
+---
+<a class="skip-link" href="#main">{t.skip}</a>
+
+<header class="bar" data-bar>
+  <a class="bar__brand" href={`#top`}>
+    <img src={`${base}mark.svg`} alt="" width="28" height="28" />
+    <span>JammmOptimizer</span>
+    <span class="bar__ver">v{version}</span>
+  </a>
+  <nav class="bar__nav" aria-label={t.navLabel}>
+    {sections.map(([id, label]) => <a class="link" href={`#${id}`}>{label}</a>)}
+    <a class="link" href={repo} rel="noopener">GitHub</a>
+    <a class="btn btn--sm" href="#instalar"><span>{t.nav.install}</span></a>
+  </nav>
+</header>
+
+<main id="main" tabindex="-1">
+  <!-- 1. Hero -->
+  <section class="hero" id="top" data-hero>
+    <h1 class="hero__title" style={`--chars:${heroChars}`}>
+      {t.hero.lines.map((line, i) => (
+        <span class="mask"><span class="mask__in" style={`--i:${i}`}>{line}</span></span>
+      ))}
+    </h1>
+
+    <div class="hero__grid">
+      <p class="hero__lede" data-reveal style="--i:3">{t.hero.lede}</p>
+
+      <div class="hero__actions" data-reveal style="--i:4">
+        <a class="btn" href={releases} rel="noopener"><span>{t.hero.cta}</span></a>
+        <a class="btn btn--ghost" href={repo} rel="noopener"><span>{t.hero.ctaSecondary}</span></a>
+        <p class="hero__platforms">{t.hero.platforms}</p>
+      </div>
+
+      <figure class="term" data-reveal style="--i:5">
+        <figcaption class="term__label">{t.hero.terminalLabel}</figcaption>
+        <pre class="term__body" tabindex="0"><code><span class="term__prompt" aria-hidden="true">$ </span>{usage}<span class="term__caret" aria-hidden="true"></span>
+{treeText}</code></pre>
+      </figure>
+    </div>
+
+    <div class="ruler" aria-hidden="true">
+      <div class="ruler__ticks"></div>
+      <div class="ruler__needle"></div>
+    </div>
+  </section>
+
+  <!-- 2. La báscula: el momento firma. Un solo driver (progreso de scroll) mueve barras, cifras y aguja. -->
+  <section
+    class="weigh"
+    data-theme="night"
+    data-weigh
+    data-original={weighIn.originalKb}
+    data-result={weighIn.resultKb}
+    data-lang={lang}
+    aria-labelledby="weigh-title"
+  >
+    <div class="weigh__stage">
+      <div class="weigh__head">
+        <p class="kicker">{t.weigh.kicker}</p>
+        <h2 id="weigh-title" class="weigh__title">{t.weigh.heading}</h2>
+      </div>
+
+      <div class="weigh__body">
+        <div class="weigh__rows">
+          <div class="wrow">
+            <p class="wrow__name"><span class="wrow__tag">{t.weigh.original}</span> <code>{weighIn.originalName}</code></p>
+            <div class="wrow__track"><div class="wrow__bar wrow__bar--orig"></div></div>
+            <p class="wrow__val"><span data-orig>{fmt(weighIn.originalKb)}</span> KB</p>
+          </div>
+          <div class="wrow">
+            <p class="wrow__name"><span class="wrow__tag">{t.weigh.result}</span> <code>{weighIn.resultName}</code></p>
+            <div class="wrow__track">
+              <div class="wrow__bar wrow__bar--res" data-bar-res style={`--final:${ratio.toFixed(4)}`}></div>
+            </div>
+            <p class="wrow__val"><span data-res>{fmt(weighIn.resultKb)}</span> KB</p>
+          </div>
+        </div>
+
+        <div class="weigh__result" data-done>
+          <p class="weigh__pct"><span data-pct>{pct}</span><span class="weigh__unit">%</span></p>
+          <p class="weigh__label">{t.weigh.saving}</p>
+          <p class="weigh__saved"><span class="weigh__saved-k">{t.weigh.savedLabel}</span> <span data-saved>{fmt(savedKb)}</span> KB</p>
+        </div>
+      </div>
+
+      <p class="weigh__note">{t.weigh.sampleNote} {t.weigh.caption}</p>
+    </div>
+  </section>
+
+  <!-- 3. Cómo funciona -->
+  <section class="how" id="como-funciona" aria-labelledby="how-title">
+    <div class="how__head">
+      <h2 id="how-title" class="h2" data-reveal>{t.how.heading}</h2>
+      <p class="how__foot" data-reveal style="--i:1">{t.how.footnote}</p>
+    </div>
+    <ol class="steps">
+      {t.how.steps.map((s, i) => (
+        <li class="step" data-reveal style={`--i:${i}`}>
+          <span class="step__n" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+          <h3 class="step__name">{s.name}</h3>
+          <p class="step__text">{s.text}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <!-- 4. Control -->
+  <section class="control" id="control" aria-labelledby="control-title">
+    <div class="control__head">
+      <h2 id="control-title" class="h2" data-reveal>{t.control.heading}</h2>
+      <p class="control__lede" data-reveal style="--i:1">{t.control.lede}</p>
+    </div>
+    <dl class="opts">
+      {t.control.rows.map((r, i) => (
+        <div class="opt" data-reveal style={`--i:${i % 3}`}>
+          <dt><code>{r.flag}</code></dt>
+          <dd>{r.text}</dd>
+        </div>
+      ))}
+    </dl>
+
+    <div class="formats" aria-labelledby="formats-title">
+      <h3 id="formats-title" class="kicker">{t.formats.heading}</h3>
+      <ul class="formats__list">
+        {t.formats.items.map((f, i) => (
+          <li data-reveal style={`--i:${i}`}>
+            <span class="formats__name">{f.name}</span>
+            <span class="formats__note">{f.note}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 5. Agentes -->
+  <section class="agents" id="agentes" aria-labelledby="agents-title">
+    <div class="agents__copy">
+      <h2 id="agents-title" class="h2" data-reveal>{t.agents.heading}</h2>
+      <p class="agents__text" data-reveal style="--i:1">{t.agents.text}</p>
+      <ul class="tools">
+        {t.agents.tools.map((tool, i) => (
+          <li data-reveal style={`--i:${i}`}>
+            <code>{tool.name}</code>
+            <span>{tool.text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <div class="agents__code" data-reveal style="--i:2">
+      <div class="codebox">
+        <div class="codebox__bar">
+          <span class="codebox__label">{t.agents.configLabel}</span>
+          <button class="copy" type="button" data-copy={commands.mcp(lang)} data-copied={t.install.copied} data-label={t.install.copy}>
+            <span data-copy-text>{t.install.copy}</span>
+          </button>
+        </div>
+        <pre tabindex="0"><code>{commands.mcp(lang)}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Instalación -->
+  <section class="install" id="instalar" data-theme="night" aria-labelledby="install-title">
+    <h2 id="install-title" class="h2 install__title" data-reveal>{t.install.heading}</h2>
+    <div class="install__rows">
+      <div class="irow" data-reveal>
+        <div class="irow__info">
+          <h3 class="irow__name">{t.install.windowsTitle}</h3>
+          <p>{t.install.windowsText}</p>
+        </div>
+        <div class="codebox codebox--line">
+          <pre tabindex="0"><code>{commands.windows}</code></pre>
+          <button class="copy" type="button" data-copy={commands.windows} data-copied={t.install.copied} data-label={t.install.copy} aria-label={`${t.install.copy}: ${commands.windows}`}>
+            <span data-copy-text>{t.install.copy}</span>
+          </button>
+        </div>
+      </div>
+      <div class="irow" data-reveal style="--i:1">
+        <div class="irow__info">
+          <h3 class="irow__name">{t.install.linuxTitle}</h3>
+          <p>{t.install.linuxText}</p>
+        </div>
+        <div class="codebox codebox--line">
+          <pre tabindex="0"><code>{commands.linux}</code></pre>
+          <button class="copy" type="button" data-copy={commands.linux} data-copied={t.install.copied} data-label={t.install.copy} aria-label={`${t.install.copy}: ${commands.linux}`}>
+            <span data-copy-text>{t.install.copy}</span>
+          </button>
+        </div>
+      </div>
+      <div class="irow" data-reveal style="--i:2">
+        <div class="irow__info">
+          <h3 class="irow__name">{t.install.check}</h3>
+          <p>{t.install.checkText}</p>
+        </div>
+        <div class="codebox codebox--line">
+          <pre tabindex="0"><code>{commands.check}</code></pre>
+          <button class="copy" type="button" data-copy={commands.check} data-copied={t.install.copied} data-label={t.install.copy} aria-label={`${t.install.copy}: ${commands.check}`}>
+            <span data-copy-text>{t.install.copy}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <a class="btn btn--light install__cta" href={releases} rel="noopener" data-reveal><span>{t.install.release}</span></a>
+  </section>
+</main>
+
+<footer class="foot" data-theme="night">
+  <p class="foot__word" aria-hidden="true">jammm</p>
+  <div class="foot__row">
+    <p>{t.footer.tagline} {t.footer.license}: {license}.</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a class="link" href={`${repo}/blob/main/CHANGELOG.md`} rel="noopener">{t.footer.changelog}</a>
+      <a class="link" href={`${repo}/issues/new?labels=bug`} rel="noopener">{t.footer.issues}</a>
+      <a class="link" href={repo} rel="noopener">{t.footer.readme}</a>
+      <a class="link" href={t.footer.otherHref} hreflang={lang === 'es' ? 'en' : 'es'} lang={lang === 'es' ? 'en' : 'es'}>{t.footer.other}</a>
+    </nav>
+  </div>
+</footer>
+
+<div class="sr-only" role="status" aria-live="polite" data-live></div>
+
+<script>
+  import { initMotion } from '../scripts/motion';
+  initMotion();
+</script>

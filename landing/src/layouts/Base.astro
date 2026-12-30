@@ -1,0 +1,77 @@
+---
+import '@fontsource-variable/bricolage-grotesque/standard.css';
+import '@fontsource-variable/jetbrains-mono/wght.css';
+import '../styles/global.css';
+import { copy, repo, version, type Lang } from '../data/site';
+
+interface Props {
+  lang: Lang;
+  title?: string;
+  description?: string;
+  alternates?: { es: string; en: string };
+}
+const { lang, alternates } = Astro.props;
+const t = copy[lang];
+const title = Astro.props.title ?? t.title;
+const description = Astro.props.description ?? t.description;
+const site = Astro.site ?? new URL('https://guillermo259.github.io');
+const canonical = new URL(Astro.url.pathname, site).href;
+const base = import.meta.env.BASE_URL;
+const ogImage = new URL(`${base}og.png`, site).href;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'JammmOptimizer',
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Windows x64, Linux x86_64',
+  softwareVersion: version,
+  license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+  codeRepository: repo,
+  description,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+};
+---
+<!doctype html>
+<html lang={t.htmlLang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {alternates && (
+      <>
+        <link rel="alternate" hreflang="es" href={new URL(alternates.es, site).href} />
+        <link rel="alternate" hreflang="en" href={new URL(alternates.en, site).href} />
+        <link rel="alternate" hreflang="x-default" href={new URL(alternates.es, site).href} />
+      </>
+    )}
+    <meta name="theme-color" content="#f4f1f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#f4f1f0" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="JammmOptimizer" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    <!-- Antes del primer pintado: marca JS y movimiento para que nada parpadee. -->
+    <script is:inline>
+      document.documentElement.classList.add('js');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.add('motion');
+        // Si el script principal no arranca, el contenido no se queda oculto.
+        setTimeout(function () {
+          if (!document.documentElement.classList.contains('is-ready')) document.documentElement.classList.remove('motion');
+        }, 4000);
+      }
+    </script>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://guillermo259.github.io/jammmoptimizer/sitemap-index.xml

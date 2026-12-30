@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+const base = import.meta.env.BASE_URL;
+---
+<Base lang="es" title="No encontrado | JammmOptimizer" description="Esta página no existe.">
+  <main id="main" class="nf">
+    <p class="kicker">404 / error</p>
+    <h1 class="nf__title">0 bytes.</h1>
+    <p class="nf__text">Esta página no existe o cambió de sitio. This page does not exist.</p>
+    <a class="btn" href={base}><span>Volver al inicio</span></a>
+  </main>
+  <style>
+    .nf { min-height: 100svh; display: grid; align-content: center; justify-items: start; gap: 24px; padding: 0 var(--margin); }
+    .nf__title { font-size: clamp(5rem, 2rem + 24vw, 22rem); font-weight: 800; font-stretch: 75%; letter-spacing: -0.05em; line-height: 0.82; color: var(--accent); }
+    .nf__text { max-width: 40ch; color: var(--muted); }
+  </style>
+</Base>
