@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://guillermo259.github.io/jammmoptimizer/sitemap-index.xml
+Sitemap: https://lab.ggermo.dev/jammmoptimizer/sitemap-index.xml

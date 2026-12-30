@@ -5,7 +5,7 @@ import sitemap from '@astrojs/sitemap';
 // Ajusta `site` y `base` al dominio de producción antes de publicar:
 // el canonical, las etiquetas OG y el sitemap dependen de ellos.
 export default defineConfig({
-  site: 'https://guillermo259.github.io',
+  site: 'https://lab.ggermo.dev',
   base: '/jammmoptimizer',
   trailingSlash: 'always',
   integrations: [sitemap()],
